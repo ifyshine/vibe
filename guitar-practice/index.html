@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>기타 연습 스튜디오 | Guitar Practice Studio</title>
+  <meta name="description" content="타브 악보(Guitar Pro·PDF·이미지·텍스트), 유튜브/MP3 배킹 트랙, 음정 유지 속도 조절, A-B 구간 반복, 정밀 메트로놈을 한곳에서 제공하는 올인원 기타 연습 웹앱">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- 상단 헤더 -->
+  <header class="app-header">
+    <div class="brand-group">
+      <a href="../index.html" class="portal-back-btn" title="웹앱 포털로 돌아가기">← 포털</a>
+      <div class="logo-badge" aria-hidden="true">🎸</div>
+      <div>
+        <h1 class="brand-title">기타 연습 스튜디오</h1>
+        <p class="brand-sub">타브 악보 · 속도 조절 · 배킹 트랙 · 정밀 메트로놈</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <a href="../guitar-fretboard/index.html" class="btn btn-ghost btn-sm" title="지판 코드/스케일 스튜디오 열기">
+        🎼 지판 스튜디오
+      </a>
+      <div class="cloud-sync-group" aria-label="클라우드 동기화">
+        <span id="syncStatusBadge" class="sync-pill">
+          <span id="syncStatusDot" class="sync-dot dot-local"></span>
+          <span id="syncStatusText">로컬 저장</span>
+        </span>
+        <button id="btnCloudAuth" type="button" class="btn btn-cloud btn-sm" title="Google 계정으로 곡 목록·유튜브 링크·북마크 실시간 동기화">
+          <span>☁️</span> <span id="btnCloudAuthLabel">Google 로그인</span>
+        </button>
+      </div>
+      <button id="btnNewSong" type="button" class="btn btn-primary btn-sm">
+        ＋ 새 곡 추가
+      </button>
+    </div>
+  </header>
+
+  <div class="studio-layout">
+    <!-- 좌측: 내 연습곡 라이브러리 -->
+    <aside class="library-panel card" aria-label="연습곡 목록">
+      <div class="panel-head">
+        <h2>📚 내 연습곡</h2>
+        <span id="songCountBadge" class="pill-count">0</span>
+      </div>
+
+      <div class="library-search">
+        <label for="inputSongSearch" class="sr-only">연습곡 검색</label>
+        <input type="search" id="inputSongSearch" placeholder="곡명 / 아티스트 검색..." autocomplete="off">
+      </div>
+
+      <div id="songList" class="song-list"></div>
+
+      <div class="library-tip">
+        💡 곡 정보·유튜브 링크·A-B 북마크·텍스트 타브는 Firebase로 기기 간 동기화되며, GP/PDF/MP3 파일은 이 브라우저(IndexedDB)에 안전하게 영구 보관됩니다.
+      </div>
+    </aside>
+
+    <!-- 중앙: 현재 곡 메타 & 타브 악보 뷰어 -->
+    <main class="stage-column">
+      <!-- 현재 곡 헤더 카드 -->
+      <section class="card song-meta-card">
+        <div class="song-meta-top">
+          <div class="song-inputs-row">
+            <label for="inputSongTitle" class="sr-only">곡 제목</label>
+            <input type="text" id="inputSongTitle" class="song-title-input" placeholder="연습곡 제목 입력...">
+            <label for="inputSongArtist" class="sr-only">아티스트</label>
+            <input type="text" id="inputSongArtist" class="song-artist-input" placeholder="아티스트 / 메모">
+          </div>
+          <div class="song-meta-actions">
+            <span class="bpm-meta-box">
+              <label for="inputSongBpm">목표 BPM</label>
+              <input type="number" id="inputSongBpm" min="30" max="240" value="100">
+            </span>
+            <button type="button" id="btnDeleteSong" class="btn btn-danger-ghost btn-sm" title="현재 곡 삭제">🗑</button>
+          </div>
+        </div>
+
+        <!-- 뷰어 모드 탭 (Modern Web Guidance aria-selected + 비색상 밑줄 인디케이터) -->
+        <div class="viewer-tabs-bar" role="tablist" focusgroup="tablist nomemory" aria-label="악보 및 영상 보기 모드">
+          <button type="button" id="tabGp" class="viewer-tab" role="tab" aria-selected="true" tabindex="0" focusgroupstart>
+            🎸 Guitar Pro
+          </button>
+          <button type="button" id="tabYoutube" class="viewer-tab" role="tab" aria-selected="false" tabindex="-1">
+            ▶️ 유튜브 타브·영상
+          </button>
+          <button type="button" id="tabSheet" class="viewer-tab" role="tab" aria-selected="false" tabindex="-1">
+            📄 PDF / 이미지
+          </button>
+          <button type="button" id="tabText" class="viewer-tab" role="tab" aria-selected="false" tabindex="-1">
+            📝 텍스트 타브
+          </button>
+        </div>
+      </section>
+
+      <!-- 패널 1: Guitar Pro (alphaTab) -->
+      <div id="panelGp" role="tabpanel" aria-labelledby="tabGp">
+        <section class="card viewer-card">
+          <div class="viewer-toolbar">
+            <div class="upload-inline">
+              <label class="btn btn-primary btn-sm file-btn">
+                📂 GP 악보 올리기
+                <input type="file" id="inputGpFile" accept=".gp,.gp3,.gp4,.gp5,.gpx,.xml,.musicxml,.mxl" hidden>
+              </label>
+              <button type="button" id="btnLoadGpDemo" class="btn btn-ghost btn-sm">✨ 데모 리프 불러오기</button>
+              <span id="gpFileName" class="file-name-label">파일을 올리거나 데모를 실행해 보세요</span>
+            </div>
+
+            <div class="gp-transport-row">
+              <button type="button" id="btnGpPlayPause" class="btn btn-accent btn-sm" disabled>▶ 재생</button>
+              <button type="button" id="btnGpStop" class="btn btn-ghost btn-sm" disabled>■ 정지</button>
+              <button type="button" id="btnGpLoop" class="btn btn-ghost btn-sm" disabled title="악보에서 마디를 드래그해 구간 반복">🔁 루프</button>
+              <button type="button" id="btnGpCountIn" class="btn btn-ghost btn-sm" disabled title="재생 전 1마디 카운트인">1-2-3-4</button>
+              <button type="button" id="btnGpMetro" class="btn btn-ghost btn-sm" disabled title="GP 내장 메트로놈 클릭">🥁 클릭</button>
+            </div>
+          </div>
+
+          <!-- 속도 조절 바 -->
+          <div class="speed-strip">
+            <span class="strip-label">속도</span>
+            <input type="range" id="rangeGpSpeed" min="25" max="150" step="5" value="100" aria-label="Guitar Pro 재생 속도">
+            <strong id="gpSpeedLabel" class="speed-value">100%</strong>
+            <div class="speed-presets">
+              <button type="button" class="chip-btn" data-gp-speed="50">50%</button>
+              <button type="button" class="chip-btn" data-gp-speed="75">75%</button>
+              <button type="button" class="chip-btn" data-gp-speed="90">90%</button>
+              <button type="button" class="chip-btn is-active" data-gp-speed="100">100%</button>
+            </div>
+          </div>
+
+          <!-- 멀티트랙 믹서 (내 기타만 Mute해서 배킹으로!) -->
+          <div id="gpTrackMixer" class="track-mixer" hidden>
+            <div class="mixer-head">
+              <span class="strip-label">🎚️ 멀티트랙 믹서 (내 기타 트랙을 <strong>M</strong>으로 음소거하면 배킹 트랙이 됩니다)</span>
+            </div>
+            <div id="gpTrackList" class="track-list"></div>
+          </div>
+
+          <div id="gpStatusBanner" class="status-notice" hidden></div>
+
+          <!-- alphaTab 렌더링 캔버스 (흰 악보지 대비 최적화) -->
+          <div id="gpDropZone" class="gp-viewport">
+            <div id="alphaTabContainer" class="alphatab-surface"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 패널 2: 유튜브 타브 · 레슨 · 배킹 영상 플레이어 -->
+      <div id="panelYoutube" role="tabpanel" aria-labelledby="tabYoutube" hidden>
+        <section class="card viewer-card">
+          <form id="ytUrlForm" class="yt-url-row" autocomplete="off">
+            <label for="inputYoutubeUrl" class="sr-only">유튜브 URL</label>
+            <input type="url" id="inputYoutubeUrl" placeholder="유튜브 타브 영상 또는 배킹 트랙 URL 붙여넣기...">
+            <button type="submit" class="btn btn-primary btn-sm">불러오기</button>
+          </form>
+
+          <div class="yt-search-helpers">
+            <button type="button" id="btnSearchYtBacking" class="chip-btn">🔎 유튜브에서 이 곡 배킹 트랙 찾기</button>
+            <button type="button" id="btnSearchYtTab" class="chip-btn">🔎 유튜브에서 이 곡 타브 영상 찾기</button>
+          </div>
+
+          <div class="yt-player-frame-wrap">
+            <div id="ytPlayerMount" class="yt-player-mount">
+              <div class="empty-stage">
+                <div class="empty-stage-icon">▶️</div>
+                <p>유튜브 링크를 입력하면 여기서 <strong>속도 조절 + A-B 구간 반복 + 구간 북마크</strong>로 연습할 수 있습니다.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 유튜브 컨트롤 바 (속도 + A-B 구간 반복) -->
+          <div class="yt-controls-grid">
+            <div class="yt-transport">
+              <button type="button" id="btnYtPlayPause" class="btn btn-accent btn-sm">▶ 재생/일시정지</button>
+              <button type="button" id="btnYtBack5" class="btn btn-ghost btn-sm">-5초</button>
+              <button type="button" id="btnYtFwd5" class="btn btn-ghost btn-sm">+5초</button>
+              <span id="ytTimeDisplay" class="time-readout">00:00 / 00:00</span>
+            </div>
+
+            <div class="speed-strip compact">
+              <span class="strip-label">속도</span>
+              <div class="speed-presets" id="ytSpeedPresets">
+                <button type="button" class="chip-btn" data-yt-speed="0.5">0.5x</button>
+                <button type="button" class="chip-btn" data-yt-speed="0.75">0.75x</button>
+                <button type="button" class="chip-btn" data-yt-speed="0.85">0.85x</button>
+                <button type="button" class="chip-btn is-active" data-yt-speed="1">1.0x</button>
+                <button type="button" class="chip-btn" data-yt-speed="1.25">1.25x</button>
+              </div>
+            </div>
+
+            <div class="ab-loop-bar">
+              <button type="button" id="btnYtSetA" class="btn btn-ghost btn-sm">A 시작점</button>
+              <button type="button" id="btnYtSetB" class="btn btn-ghost btn-sm">B 끝점</button>
+              <button type="button" id="btnYtLoopToggle" class="btn btn-ghost btn-sm">🔁 구간 반복 OFF</button>
+              <button type="button" id="btnYtLoopClear" class="text-btn">초기화</button>
+              <span id="ytLoopRangeText" class="loop-range-pill" hidden></span>
+            </div>
+          </div>
+
+          <!-- 구간 북마크 (Firebase 동기화) -->
+          <div class="bookmarks-box">
+            <div class="bookmarks-head">
+              <span class="strip-label">📌 구간 북마크 (현재 시점 또는 A-B 구간 저장)</span>
+              <form id="ytBookmarkForm" class="bookmark-add-form" autocomplete="off">
+                <label for="inputBookmarkLabel" class="sr-only">북마크 이름</label>
+                <input type="text" id="inputBookmarkLabel" placeholder="예: 인트로, 솔로 1...">
+                <button type="submit" class="btn btn-ghost btn-sm">＋ 저장</button>
+              </form>
+            </div>
+            <div id="ytBookmarkList" class="bookmark-chips"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 패널 3: PDF / 이미지 타브 + 자동 스크롤 -->
+      <div id="panelSheet" role="tabpanel" aria-labelledby="tabSheet" hidden>
+        <section class="card viewer-card">
+          <div class="viewer-toolbar">
+            <div class="upload-inline">
+              <label class="btn btn-primary btn-sm file-btn">
+                📄 PDF / 이미지 올리기
+                <input type="file" id="inputSheetFile" accept=".pdf,image/*" hidden>
+              </label>
+              <span id="sheetFileName" class="file-name-label">PDF 또는 PNG/JPG 타브 이미지를 올려주세요</span>
+            </div>
+
+            <div class="scroll-controls">
+              <button type="button" id="btnSheetAutoScroll" class="btn btn-accent btn-sm">⏬ 자동 스크롤</button>
+              <label class="inline-range">
+                <span>속도</span>
+                <input type="range" id="rangeSheetScrollSpeed" min="1" max="10" value="3">
+              </label>
+              <button type="button" id="btnSheetZoomOut" class="btn btn-ghost btn-sm" title="축소">−</button>
+              <span id="sheetZoomLabel" class="zoom-label">100%</span>
+              <button type="button" id="btnSheetZoomIn" class="btn btn-ghost btn-sm" title="확대">＋</button>
+            </div>
+          </div>
+
+          <div id="sheetViewport" class="sheet-viewport">
+            <div class="empty-stage">
+              <div class="empty-stage-icon">📄</div>
+              <p>PDF 또는 이미지 타브 악보를 올리면 여기서 <strong>확대·자동 스크롤</strong>하면서 배킹 트랙·메트로놈과 함께 연습할 수 있습니다.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- 패널 4: 텍스트 타브 + 자동 스크롤 -->
+      <div id="panelText" role="tabpanel" aria-labelledby="tabText" hidden>
+        <section class="card viewer-card">
+          <div class="viewer-toolbar">
+            <div class="upload-inline">
+              <label class="btn btn-ghost btn-sm file-btn">
+                📂 .txt 불러오기
+                <input type="file" id="inputTextTabFile" accept=".txt,.tab" hidden>
+              </label>
+              <button type="button" id="btnToggleTextEdit" class="btn btn-primary btn-sm">✏️ 편집 / 보기 전환</button>
+            </div>
+            <div class="scroll-controls">
+              <button type="button" id="btnTextAutoScroll" class="btn btn-accent btn-sm">⏬ 자동 스크롤</button>
+              <label class="inline-range">
+                <span>속도</span>
+                <input type="range" id="rangeTextScrollSpeed" min="1" max="10" value="3">
+              </label>
+              <label class="inline-range">
+                <span>글자</span>
+                <input type="range" id="rangeTextFontSize" min="11" max="22" value="14">
+              </label>
+            </div>
+          </div>
+
+          <div id="textTabReadWrap" class="text-tab-viewport">
+            <pre id="textTabViewer" class="text-tab-pre"></pre>
+          </div>
+          <div id="textTabEditWrap" hidden>
+            <label for="textareaTextTab" class="sr-only">텍스트 타브 편집</label>
+            <textarea id="textareaTextTab" class="text-tab-editor" rows="16" placeholder="여기에 타브 악보(e|---0---3---|)나 코드 진행을 붙여넣으세요..."></textarea>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- 우측 스튜디오 도크: 항상 보이는 배킹 음원 플레이어 + 정밀 메트로놈 -->
+    <aside class="studio-dock" aria-label="배킹 트랙 및 메트로놈 도크">
+      <!-- 1. MP3 / WAV 배킹 트랙 플레이어 -->
+      <section class="card dock-card">
+        <div class="panel-head">
+          <h2>🎧 배킹 트랙 (MP3/WAV)</h2>
+          <label class="btn btn-primary btn-xs file-btn">
+            ＋ 음원 올리기
+            <input type="file" id="inputAudioFile" accept="audio/*" hidden>
+          </label>
+        </div>
+
+        <p id="audioFileName" class="dock-sub">
+          배킹 MP3/WAV를 올리면 음정 유지 속도 조절 + A-B 루프가 가능합니다.
+        </p>
+
+        <!-- 파형 캔버스 (클릭 탐색 + A-B 구간 하이라이트) -->
+        <div class="waveform-wrap">
+          <canvas id="waveformCanvas" width="320" height="72"></canvas>
+          <div id="waveformPlaceholder" class="waveform-placeholder">음원 파일을 올려주세요</div>
+        </div>
+
+        <div class="audio-time-row">
+          <span id="audioCurrentTime">00:00</span>
+          <span id="audioDuration">00:00</span>
+        </div>
+
+        <div class="audio-transport-row">
+          <button type="button" id="btnAudioBack5" class="btn btn-ghost btn-sm" disabled>-5초</button>
+          <button type="button" id="btnAudioPlayPause" class="btn btn-accent btn-sm flex-1" disabled>▶ 재생</button>
+          <button type="button" id="btnAudioFwd5" class="btn btn-ghost btn-sm" disabled>+5초</button>
+        </div>
+
+        <!-- 음정 유지 속도 조절 -->
+        <div class="dock-control-group">
+          <div class="dock-control-head">
+            <span>속도 (음정 유지)</span>
+            <strong id="audioSpeedLabel" class="accent-val">100%</strong>
+          </div>
+          <input type="range" id="rangeAudioSpeed" min="50" max="150" step="5" value="100" disabled>
+          <div class="speed-presets compact-presets">
+            <button type="button" class="chip-btn" data-audio-speed="60">60%</button>
+            <button type="button" class="chip-btn" data-audio-speed="75">75%</button>
+            <button type="button" class="chip-btn" data-audio-speed="90">90%</button>
+            <button type="button" class="chip-btn is-active" data-audio-speed="100">100%</button>
+          </div>
+        </div>
+
+        <!-- A-B 구간 반복 -->
+        <div class="ab-loop-bar compact-ab">
+          <button type="button" id="btnAudioSetA" class="btn btn-ghost btn-xs" disabled>A</button>
+          <button type="button" id="btnAudioSetB" class="btn btn-ghost btn-xs" disabled>B</button>
+          <button type="button" id="btnAudioLoopToggle" class="btn btn-ghost btn-xs flex-1" disabled>🔁 루프 OFF</button>
+          <button type="button" id="btnAudioLoopClear" class="text-btn" disabled>초기화</button>
+        </div>
+        <div id="audioLoopRangeText" class="loop-range-pill" hidden></div>
+
+        <!-- 볼륨 -->
+        <div class="dock-control-group volume-row">
+          <span class="strip-label">🔊 볼륨</span>
+          <input type="range" id="rangeAudioVolume" min="0" max="100" value="85">
+        </div>
+      </section>
+
+      <!-- 2. 정밀 메트로놈 & 스피드 트레이너 -->
+      <section class="card dock-card">
+        <div class="panel-head">
+          <h2>🥁 정밀 메트로놈</h2>
+          <button type="button" id="btnTapTempo" class="btn btn-ghost btn-xs">👆 탭 템포</button>
+        </div>
+
+        <div class="metro-bpm-display">
+          <button type="button" id="btnBpmMinus5" class="metro-step-btn" aria-label="BPM 5 감소">-5</button>
+          <button type="button" id="btnBpmMinus1" class="metro-step-btn" aria-label="BPM 1 감소">-1</button>
+          <div class="bpm-readout">
+            <span id="metroBpmValue" class="bpm-number">100</span>
+            <span class="bpm-unit">BPM</span>
+          </div>
+          <button type="button" id="btnBpmPlus1" class="metro-step-btn" aria-label="BPM 1 증가">+1</button>
+          <button type="button" id="btnBpmPlus5" class="metro-step-btn" aria-label="BPM 5 증가">+5</button>
+        </div>
+
+        <input type="range" id="rangeMetroBpm" min="30" max="240" value="100" aria-label="메트로놈 BPM">
+
+        <!-- 박자 LED 인디케이터 -->
+        <div id="metroBeatDots" class="metro-beat-dots" aria-label="박자 표시"></div>
+
+        <div class="metro-select-grid">
+          <label class="mini-select">
+            <span>박자표</span>
+            <select id="selectTimeSig">
+              <option value="4">4/4</option>
+              <option value="3">3/4</option>
+              <option value="6">6/8</option>
+              <option value="2">2/4</option>
+              <option value="5">5/4</option>
+            </select>
+          </label>
+          <label class="mini-select">
+            <span>분할음</span>
+            <select id="selectSubdivision">
+              <option value="1">4분음표</option>
+              <option value="2">8분음표</option>
+              <option value="3">셋잇단</option>
+              <option value="4">16분음표</option>
+            </select>
+          </label>
+          <label class="mini-select">
+            <span>클릭음</span>
+            <select id="selectMetroSound">
+              <option value="wood">우드블록</option>
+              <option value="digital">디지털</option>
+              <option value="hihat">하이햇</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- 점진적 BPM 트레이너 -->
+        <div class="trainer-box">
+          <label class="trainer-toggle">
+            <input type="checkbox" id="checkSpeedTrainer">
+            <span>📈 점진적 속도 트레이너</span>
+          </label>
+          <div id="trainerSettings" class="trainer-inputs" hidden>
+            <span>매</span>
+            <input type="number" id="inputTrainerBars" min="1" max="32" value="4">
+            <span>마디마다 +</span>
+            <input type="number" id="inputTrainerStep" min="1" max="20" value="5">
+            <span>BPM (최대</span>
+            <input type="number" id="inputTrainerMax" min="40" max="240" value="140">
+            <span>)</span>
+          </div>
+        </div>
+
+        <div class="dock-control-group volume-row">
+          <span class="strip-label">🔊 클릭 볼륨</span>
+          <input type="range" id="rangeMetroVolume" min="0" max="100" value="80">
+        </div>
+
+        <button type="button" id="btnMetroToggle" class="btn btn-primary btn-full">
+          ▶ 메트로놈 시작 (단축키 M)
+        </button>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Firebase 공용 설정 & 동기화 헬퍼 -->
+  <script src="../firebase-config.js"></script>
+  <script src="../firebase-sync.js"></script>
+
+  <!-- 앱 모듈 -->
+  <script src="storage.js"></script>
+  <script src="metronome.js"></script>
+  <script src="audio-backing.js"></script>
+  <script src="youtube-player.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
