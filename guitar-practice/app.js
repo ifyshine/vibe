@@ -43,6 +43,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const syncStatusText = document.getElementById('syncStatusText');
   const btnCloudAuth = document.getElementById('btnCloudAuth');
   const btnCloudAuthLabel = document.getElementById('btnCloudAuthLabel');
+  const btnDriveSync = document.getElementById('btnDriveSync');
+  const btnDriveSyncLabel = document.getElementById('btnDriveSyncLabel');
   const btnNewSong = document.getElementById('btnNewSong');
 
   const songCountBadge = document.getElementById('songCountBadge');
@@ -138,6 +140,9 @@ document.addEventListener('DOMContentLoaded', () => {
   // MP3 배킹 도크 DOM
   const inputAudioFile = document.getElementById('inputAudioFile');
   const audioFileName = document.getElementById('audioFileName');
+  const driveSyncBar = document.getElementById('driveSyncBar');
+  const driveSyncStatusText = document.getElementById('driveSyncStatusText');
+  const btnDriveFetchNow = document.getElementById('btnDriveFetchNow');
   const waveformCanvas = document.getElementById('waveformCanvas');
   const waveformPlaceholder = document.getElementById('waveformPlaceholder');
   const audioCurrentTime = document.getElementById('audioCurrentTime');
@@ -180,6 +185,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let activeViewerTab = 'gp';
   let cloudSync = null;
   let syncDebounceTimer = null;
+  let driveRootFolderId = '';
+  let driveAccessToken = '';
 
   // alphaTab 상태
   let alphaTabApi = null;
@@ -319,9 +326,12 @@ document.addEventListener('DOMContentLoaded', () => {
             youtubeUrl: s.youtubeUrl || '',
             textTab: s.textTab || '',
             bookmarks: Array.isArray(s.bookmarks) ? s.bookmarks : [],
+            driveFolderId: s.driveFolderId || '',
+            driveFiles: s.driveFiles || {},
             updatedAt: s.updatedAt || Date.now()
           })),
-          activeSongId
+          activeSongId,
+          driveRootFolderId: driveRootFolderId || ''
         });
       }, 600);
     }
@@ -781,10 +791,127 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // ==================== Google Drive 바이너리 동기화 ====================
+  function setDriveBarStatus(msg, showFetchBtn = false) {
+    if (!msg) {
+      driveSyncBar.hidden = true;
+      driveSyncStatusText.textContent = '';
+      btnDriveFetchNow.hidden = true;
+    } else {
+      driveSyncBar.hidden = false;
+      driveSyncStatusText.textContent = msg;
+      btnDriveFetchNow.hidden = !showFetchBtn;
+    }
+  }
+
+  function updateDriveHeaderButton() {
+    const signedIn = Boolean(cloudSync && cloudSync.isSignedIn());
+    btnDriveSync.hidden = !signedIn;
+    if (!signedIn) return;
+
+    if (driveAccessToken) {
+      btnDriveSync.classList.add('is-connected');
+      btnDriveSyncLabel.textContent = driveRootFolderId ? '드라이브 폴더 열기' : '드라이브 연결됨';
+    } else {
+      btnDriveSync.classList.remove('is-connected');
+      btnDriveSyncLabel.textContent = '드라이브 연결';
+    }
+  }
+
+  function handleDriveError(err) {
+    if (!err) return;
+    if (err.code === 'AUTH_EXPIRED' || err.status === 401) {
+      driveAccessToken = '';
+      cloudSync?.clearAccessToken();
+      updateDriveHeaderButton();
+      setDriveBarStatus('⚠️ Google Drive 세션이 만료되었습니다. 상단 "드라이브 연결"을 눌러주세요.', true);
+    } else if (err.code === 'API_NOT_ENABLED') {
+      setDriveBarStatus('⚠️ Google Cloud Console에서 "Google Drive API"를 사용 설정해 주세요.');
+    } else {
+      setDriveBarStatus(`⚠️ 드라이브 동기화 오류: ${err.message || '실패'}`);
+    }
+  }
+
+  async function uploadBlobToDrive(song, kind, blob, fileName) {
+    if (!window.DriveSync || !driveAccessToken || !song || !blob) return;
+    try {
+      setDriveBarStatus(`☁️ 구글 드라이브 폴더 준비 중...`);
+      driveRootFolderId = await window.DriveSync.ensureRootFolder(driveAccessToken, driveRootFolderId);
+      updateDriveHeaderButton();
+
+      const folderId = await window.DriveSync.ensureSongFolder(
+        driveAccessToken,
+        driveRootFolderId,
+        song.title || '새 연습곡',
+        song.driveFolderId || ''
+      );
+      song.driveFolderId = folderId;
+
+      if (!song.driveFiles || typeof song.driveFiles !== 'object') {
+        song.driveFiles = {};
+      }
+      const existingFileId = song.driveFiles[kind]?.fileId || '';
+
+      const uploaded = await window.DriveSync.uploadFileResumable(driveAccessToken, {
+        folderId,
+        existingFileId,
+        fileName: fileName || `${kind}.bin`,
+        blob,
+        onProgress(pct) {
+          setDriveBarStatus(`☁️ 드라이브 업로드 중 (${fileName}) ${pct}%...`);
+        }
+      });
+
+      song.driveFiles[kind] = uploaded;
+      song.updatedAt = Date.now();
+      persistSongs();
+      setDriveBarStatus(`✅ 구글 드라이브 동기화 완료 (${window.DriveSync.ROOT_FOLDER_NAME})`);
+      setTimeout(() => {
+        if (driveSyncStatusText.textContent.startsWith('✅ 구글 드라이브 동기화 완료')) {
+          setDriveBarStatus('');
+        }
+      }, 4500);
+    } catch (err) {
+      console.error('Drive upload failed:', err);
+      handleDriveError(err);
+    }
+  }
+
+  async function downloadKindFromDriveIfMissing(song, kind) {
+    const fileMeta = song?.driveFiles?.[kind];
+    if (!window.DriveSync || !driveAccessToken || !fileMeta?.fileId) return null;
+    try {
+      setDriveBarStatus(`📥 구글 드라이브에서 "${fileMeta.name}" 불러오는 중...`);
+      const blob = await window.DriveSync.downloadFileBlob(driveAccessToken, fileMeta.fileId);
+      await Storage.saveBlob(song.id, kind, blob, {
+        name: fileMeta.name,
+        type: fileMeta.mimeType || blob.type
+      });
+      setDriveBarStatus('');
+      return { blob, name: fileMeta.name };
+    } catch (err) {
+      console.error(`Drive download (${kind}) failed:`, err);
+      handleDriveError(err);
+      return null;
+    }
+  }
+
+  async function syncMissingLocalBlobsToDrive(song) {
+    if (!song || !driveAccessToken) return;
+    for (const kind of ['audio', 'gp', 'sheet']) {
+      if (song.driveFiles?.[kind]?.fileId) continue;
+      const rec = await Storage.getBlob(song.id, kind);
+      if (rec?.blob) {
+        await uploadBlobToDrive(song, kind, rec.blob, rec.name || `${kind}.bin`);
+      }
+    }
+  }
+
   // ==================== 곡 선택 & 상태 복원 ====================
   async function selectSong(songId) {
     stopAutoScroll();
     audioPlayer.stop();
+    setDriveBarStatus('');
     if (alphaTabApi) {
       try {
         alphaTabApi.stop();
@@ -820,12 +947,27 @@ document.addEventListener('DOMContentLoaded', () => {
     // 선호 탭 전환
     switchViewerTab(song.preferredTab || 'gp', false);
 
-    // IndexedDB에서 저장된 GP / PDF·이미지 / MP3 복원
-    const [gpRec, sheetRec, audioRec] = await Promise.all([
+    // IndexedDB에서 저장된 GP / PDF·이미지 / MP3 복원 (없으면 Google Drive에서 자동 다운로드!)
+    let [gpRec, sheetRec, audioRec] = await Promise.all([
       Storage.getBlob(song.id, 'gp'),
       Storage.getBlob(song.id, 'sheet'),
       Storage.getBlob(song.id, 'audio')
     ]);
+
+    let needsDriveConnectForDownload = false;
+
+    if (!gpRec?.blob && song.driveFiles?.gp?.fileId) {
+      if (driveAccessToken) gpRec = await downloadKindFromDriveIfMissing(song, 'gp');
+      else needsDriveConnectForDownload = true;
+    }
+    if (!sheetRec?.blob && song.driveFiles?.sheet?.fileId) {
+      if (driveAccessToken) sheetRec = await downloadKindFromDriveIfMissing(song, 'sheet');
+      else needsDriveConnectForDownload = true;
+    }
+    if (!audioRec?.blob && song.driveFiles?.audio?.fileId) {
+      if (driveAccessToken) audioRec = await downloadKindFromDriveIfMissing(song, 'audio');
+      else needsDriveConnectForDownload = true;
+    }
 
     if (gpRec?.blob) {
       loadGpBlob(gpRec.blob, gpRec.name || song.gpFileName);
@@ -833,7 +975,9 @@ document.addEventListener('DOMContentLoaded', () => {
       loadGpDemoForActiveSong();
     } else {
       gpFileName.textContent = song.gpFileName
-        ? `⚠️ "${song.gpFileName}"은(는) 다른 기기에서 올린 파일입니다. 이 기기에서 다시 올려주세요.`
+        ? (song.driveFiles?.gp?.fileId
+          ? `☁️ "${song.gpFileName}" — 드라이브 연결 시 자동 다운로드됩니다.`
+          : `⚠️ "${song.gpFileName}"은(는) 다른 기기에서 올린 파일입니다.`)
         : '파일을 올리거나 데모를 실행해 보세요';
       gpTrackMixer.hidden = true;
       setGpControlsEnabled(false);
@@ -845,7 +989,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       renderSheetBlob(null);
       if (song.sheetFileName) {
-        sheetFileName.textContent = `⚠️ "${song.sheetFileName}"은(는) 이 기기에서 다시 올려주세요.`;
+        sheetFileName.textContent = song.driveFiles?.sheet?.fileId
+          ? `☁️ "${song.sheetFileName}" — 드라이브 연결 시 자동 다운로드됩니다.`
+          : `⚠️ "${song.sheetFileName}"은(는) 다른 기기에서 올린 파일입니다.`;
       }
     }
 
@@ -857,8 +1003,14 @@ document.addEventListener('DOMContentLoaded', () => {
       await audioPlayer.loadBlob(null);
       setAudioControlsEnabled(false);
       audioFileName.textContent = song.audioFileName
-        ? `⚠️ "${song.audioFileName}" 음원은 이 기기에서 다시 올려주세요.`
+        ? (song.driveFiles?.audio?.fileId
+          ? `☁️ "${song.audioFileName}" (구글 드라이브에 보관됨)`
+          : `⚠️ "${song.audioFileName}" 음원은 이 기기에서 다시 올려주세요.`)
         : '배킹 MP3/WAV를 올리면 음정 유지 속도 조절 + A-B 루프가 가능합니다.';
+    }
+
+    if (needsDriveConnectForDownload) {
+      setDriveBarStatus('☁️ 다른 기기에서 올린 배킹/악보 파일이 드라이브에 있습니다.', true);
     }
   }
 
@@ -905,6 +1057,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const song = getActiveSong();
     if (!song) return;
     if (!confirm(`"${song.title || '이 곡'}"을(를) 연습 목록에서 삭제할까요?`)) return;
+    if (driveAccessToken && song.driveFolderId && window.DriveSync) {
+      window.DriveSync.trashItem(driveAccessToken, song.driveFolderId);
+    }
     await Storage.deleteSongBlobs(song.id);
     songs = songs.filter((s) => s.id !== song.id);
     if (songs.length === 0) {
@@ -930,6 +1085,7 @@ document.addEventListener('DOMContentLoaded', () => {
     song.updatedAt = Date.now();
     persistSongs();
     await loadGpBlob(file, file.name);
+    uploadBlobToDrive(song, 'gp', file, file.name);
   }
 
   inputGpFile.addEventListener('change', (e) => {
@@ -1054,6 +1210,8 @@ document.addEventListener('DOMContentLoaded', () => {
     persistSongs();
     await audioPlayer.loadBlob(blob);
     setAudioControlsEnabled(true);
+    // 맥에서 추출한 배킹 MP3도 자동으로 Google Drive 전용 폴더에 백업·동기화
+    uploadBlobToDrive(song, 'audio', blob, fileName);
   }
 
   btnCheckLocalBridge.addEventListener('click', () => checkLocalExtractorBridge());
@@ -1233,6 +1391,7 @@ document.addEventListener('DOMContentLoaded', () => {
     song.updatedAt = Date.now();
     persistSongs();
     await renderSheetBlob(file, file.name);
+    uploadBlobToDrive(song, 'sheet', file, file.name);
     e.target.value = '';
   });
 
@@ -1315,7 +1474,40 @@ document.addEventListener('DOMContentLoaded', () => {
     persistSongs();
     await audioPlayer.loadBlob(file);
     setAudioControlsEnabled(true);
+    uploadBlobToDrive(song, 'audio', file, file.name);
     e.target.value = '';
+  });
+
+  async function connectDriveAndSyncActiveSong() {
+    if (!cloudSync) return;
+    const token = await cloudSync.connectScopes();
+    if (!token) return;
+    driveAccessToken = token;
+    updateDriveHeaderButton();
+    try {
+      driveRootFolderId = await window.DriveSync.ensureRootFolder(driveAccessToken, driveRootFolderId);
+      persistSongs();
+      updateDriveHeaderButton();
+      const cur = getActiveSong();
+      if (cur) {
+        await syncMissingLocalBlobsToDrive(cur);
+        await selectSong(cur.id);
+      }
+    } catch (err) {
+      handleDriveError(err);
+    }
+  }
+
+  btnDriveSync.addEventListener('click', async () => {
+    if (driveAccessToken && driveRootFolderId && window.DriveSync) {
+      window.open(window.DriveSync.getFolderWebUrl(driveRootFolderId), '_blank', 'noopener,noreferrer');
+      return;
+    }
+    await connectDriveAndSyncActiveSong();
+  });
+
+  btnDriveFetchNow.addEventListener('click', async () => {
+    await connectDriveAndSyncActiveSong();
   });
 
   btnAudioPlayPause.addEventListener('click', () => audioPlayer.playPause());
@@ -1377,20 +1569,52 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // ==================== Firebase 실시간 클라우드 동기화 ====================
+  // ==================== Firebase 실시간 클라우드 동기화 + Google Drive 연동 ====================
   async function initCloudSync() {
     if (typeof window.createFirebaseAppSync !== 'function') return;
 
     cloudSync = await window.createFirebaseAppSync({
       appId: 'guitar-practice',
+      scopes: ['https://www.googleapis.com/auth/drive.file'],
       onStatusChange(state, text) {
         syncStatusDot.className = `sync-dot dot-${state}`;
         syncStatusText.textContent = text;
       },
       onAuthChange(user) {
         btnCloudAuthLabel.textContent = user ? `${user.displayName || '내 계정'} (로그아웃)` : 'Google 로그인';
+        if (!user) {
+          driveAccessToken = '';
+          setDriveBarStatus('');
+        }
+        updateDriveHeaderButton();
+      },
+      async onAccessTokenChange(token) {
+        driveAccessToken = token || '';
+        updateDriveHeaderButton();
+        if (driveAccessToken && window.DriveSync) {
+          try {
+            driveRootFolderId = await window.DriveSync.ensureRootFolder(driveAccessToken, driveRootFolderId);
+            updateDriveHeaderButton();
+            const cur = getActiveSong();
+            if (cur) {
+              await syncMissingLocalBlobsToDrive(cur);
+              // 드라이브에만 있던 파일이 있으면 자동 다운로드
+              const hasRemoteAudio = Boolean(cur.driveFiles?.audio?.fileId);
+              const localAudio = await Storage.getBlob(cur.id, 'audio');
+              if (hasRemoteAudio && !localAudio?.blob) {
+                selectSong(cur.id);
+              }
+            }
+          } catch (err) {
+            handleDriveError(err);
+          }
+        }
       },
       onRemoteData(data) {
+        if (data?.driveRootFolderId) {
+          driveRootFolderId = data.driveRootFolderId;
+          updateDriveHeaderButton();
+        }
         if (!data || !Array.isArray(data.songs) || data.songs.length === 0) return;
         songs = data.songs;
         Storage.saveSongs(songs);
@@ -1405,14 +1629,23 @@ document.addEventListener('DOMContentLoaded', () => {
           inputSongArtist.value = cur.artist || '';
           inputSongBpm.value = String(cur.bpm || 100);
           renderBookmarks();
+          // 다른 기기에서 새로 올라온 드라이브 파일이 있으면 바로 안내/다운로드
+          if (cur.driveFiles?.audio?.fileId && !audioPlayer.hasAudio) {
+            if (driveAccessToken) {
+              selectSong(cur.id);
+            } else {
+              setDriveBarStatus('☁️ 다른 기기에서 올린 배킹/악보 파일이 드라이브에 있습니다.', true);
+            }
+          }
         }
       },
       getLocalPayload() {
-        return { songs, activeSongId };
+        return { songs, activeSongId, driveRootFolderId: driveRootFolderId || '' };
       }
     });
 
     btnCloudAuth.addEventListener('click', () => cloudSync.toggleAuth());
+    updateDriveHeaderButton();
   }
 
   // ==================== 초기 실행 ====================
