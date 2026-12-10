@@ -1,0 +1,10 @@
+# 환경변수 및 로컬 시크릿 파일 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+firebase-config.local.js
+
+# OS / 에디터 임시 파일
+.DS_Store
+Thumbs.db
+dist/

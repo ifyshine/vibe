@@ -40,19 +40,24 @@ service cloud.firestore {
 
 ---
 
-## 4단계: 설정값 붙여넣기 & Git 푸시
-1. 저장소 루트의 [`firebase-config.js`](firebase-config.js) 파일을 열어 1단계에서 복사한 `firebaseConfig` 값을 붙여넣습니다:
+## 4단계: 안전한 API 키 관리 (GitHub Secrets & 로컬 `.env`)
 
-```javascript
-window.APP_FIREBASE_CONFIG = {
-  apiKey: 'AIza...',
-  authDomain: 'your-project.firebaseapp.com',
-  projectId: 'your-project',
-  storageBucket: 'your-project.firebasestorage.app',
-  messagingSenderId: '1234567890',
-  appId: '1:1234567890:web:abcdef...'
-};
-```
+> ⚠️ **절대 `firebase-config.js`에 실제 `apiKey`를 직접 입력해 커밋하지 마세요.**
 
-2. 변경 사항을 Git에 커밋·푸시합니다.
-3. 웹(`https://ifyshine.github.io/vibe/menu-picker/`)을 열고 우측 상단 **Google 로그인**을 한 번만 누르면, 이후 PC와 폰에서 메뉴를 추가/삭제할 때마다 자동으로 실시간 동기화됩니다!
+### A. Google Cloud Console 키 제한 설정 (권장)
+1. [Google Cloud Console → 사용자 인증 정보](https://console.cloud.google.com/apis/credentials)에서 재발급한 브라우저 키를 클릭합니다.
+2. **애플리케이션 제한사항 → 웹사이트** 선택 후 허용 도메인 추가:
+   - `https://ifyshine.github.io/*`
+   - `http://localhost:*`
+3. **API 제한사항 → 키 제한** 선택 후 Firebase Auth(Identity Toolkit API), Cloud Firestore API 등 필요한 API만 허용하고 저장합니다.
+
+### B. GitHub Pages 배포용 시크릿 등록
+1. GitHub 저장소 → **Settings → Secrets and variables → Actions → New repository secret**
+   - Name: `FIREBASE_API_KEY`
+   - Secret: 재발급한 Firebase Web API 키 입력 후 저장
+2. GitHub 저장소 → **Settings → Pages → Build and deployment → Source**를 **`GitHub Actions`**로 변경합니다.
+3. 이후 `main` 브랜치에 푸시하면 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)이 빌드 시점에만 키를 `dist/firebase-config.js`에 주입해 배포합니다.
+
+### C. 로컬 테스트 (`.env` 사용)
+1. `.env.example`을 복사해 `.env` 파일을 만들고 `FIREBASE_API_KEY`를 입력합니다. (`.env`는 `.gitignore`에 등록되어 Git에 올라가지 않습니다.)
+2. `node scripts/inject-firebase-config.mjs`를 실행한 뒤 `dist/` 폴더를 로컬 서버로 열어 테스트합니다.
