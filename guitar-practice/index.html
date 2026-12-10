@@ -161,6 +161,49 @@
             <button type="button" id="btnSearchYtTab" class="chip-btn">🔎 유튜브에서 이 곡 타브 영상 찾기</button>
           </div>
 
+          <!-- 맥 로컬 AI 배킹/타브 자동 추출 연동 패널 -->
+          <div id="localExtractorBox" class="local-extractor-box">
+            <div class="extractor-head">
+              <div class="extractor-title-group">
+                <span class="extractor-title">✨ AI 배킹 트랙 + 초안 타브 자동 추출</span>
+                <span id="localBridgePill" class="bridge-pill bridge-off">⚪ 맥 로컬 추출기 확인 중...</span>
+              </div>
+              <button type="button" id="btnCheckLocalBridge" class="text-btn">↻ 다시 연결</button>
+            </div>
+            <p id="localBridgeHint" class="extractor-hint">
+              맥북에서 <strong>🎸 기타 추출 서버 켜기.command</strong>를 더블클릭(또는 자동 시작 등록)하면 버튼 한 번으로 배킹 MP3와 초안 타브가 앱에 자동 로드됩니다.
+            </p>
+            <div class="extractor-controls">
+              <select id="selectExtractTuning" aria-label="타브 튜닝">
+                <option value="standard">Standard 튜닝</option>
+                <option value="drop-d">Drop D</option>
+                <option value="eb">Half-Step (Eb)</option>
+              </select>
+              <label class="extractor-chk">
+                <input type="checkbox" id="chkExtractNoVocals">
+                <span>보컬도 제거</span>
+              </label>
+              <button type="button" id="btnRunLocalExtract" class="btn btn-accent btn-sm" disabled>
+                ✨ 배킹 + 타브 자동 추출
+              </button>
+            </div>
+            <div id="localExtractProgressWrap" class="extractor-progress" hidden>
+              <div class="extractor-progress-head">
+                <span id="localExtractStage">준비 중...</span>
+                <strong id="localExtractPct">0%</strong>
+              </div>
+              <div class="extractor-bar-bg">
+                <div id="localExtractBar" class="extractor-bar-fill"></div>
+              </div>
+            </div>
+            <div id="localExtractDoneRow" class="extractor-done-row" hidden>
+              <button type="button" id="btnLoadExtractedBacking" class="chip-btn is-active">🥁 배킹 트랙 듣기</button>
+              <button type="button" id="btnLoadExtractedGuitar" class="chip-btn">🎸 기타만 듣기</button>
+              <button type="button" id="btnViewExtractedTab" class="chip-btn">📝 초안 타브 보기</button>
+              <button type="button" id="btnOpenExtractedFolder" class="chip-btn">📁 Finder 열기</button>
+            </div>
+          </div>
+
           <div class="yt-player-frame-wrap">
             <div id="ytPlayerMount" class="yt-player-mount">
               <div class="empty-stage">

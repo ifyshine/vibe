@@ -84,6 +84,21 @@ document.addEventListener('DOMContentLoaded', () => {
   const inputYoutubeUrl = document.getElementById('inputYoutubeUrl');
   const btnSearchYtBacking = document.getElementById('btnSearchYtBacking');
   const btnSearchYtTab = document.getElementById('btnSearchYtTab');
+  const localBridgePill = document.getElementById('localBridgePill');
+  const localBridgeHint = document.getElementById('localBridgeHint');
+  const btnCheckLocalBridge = document.getElementById('btnCheckLocalBridge');
+  const selectExtractTuning = document.getElementById('selectExtractTuning');
+  const chkExtractNoVocals = document.getElementById('chkExtractNoVocals');
+  const btnRunLocalExtract = document.getElementById('btnRunLocalExtract');
+  const localExtractProgressWrap = document.getElementById('localExtractProgressWrap');
+  const localExtractStage = document.getElementById('localExtractStage');
+  const localExtractPct = document.getElementById('localExtractPct');
+  const localExtractBar = document.getElementById('localExtractBar');
+  const localExtractDoneRow = document.getElementById('localExtractDoneRow');
+  const btnLoadExtractedBacking = document.getElementById('btnLoadExtractedBacking');
+  const btnLoadExtractedGuitar = document.getElementById('btnLoadExtractedGuitar');
+  const btnViewExtractedTab = document.getElementById('btnViewExtractedTab');
+  const btnOpenExtractedFolder = document.getElementById('btnOpenExtractedFolder');
   const ytPlayerMount = document.getElementById('ytPlayerMount');
   const btnYtPlayPause = document.getElementById('btnYtPlayPause');
   const btnYtBack5 = document.getElementById('btnYtBack5');
@@ -180,6 +195,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let sheetAutoScrollRaf = null;
   let textAutoScrollRaf = null;
   let isTextEditing = false;
+
+  // 맥 로컬 추출기 브리지 상태
+  const LOCAL_BRIDGE_URL = 'http://127.0.0.1:8765';
+  let localBridgeReady = false;
+  let localExtractRunning = false;
+  let lastExtractedJob = null;
 
   // ==================== 엔진 초기화 ====================
   const metro = new window.MetronomeEngine({
@@ -985,6 +1006,190 @@ document.addEventListener('DOMContentLoaded', () => {
     window.open(`https://www.youtube.com/results?search_query=${q}`, '_blank', 'noopener,noreferrer');
   });
 
+  // ==================== 맥 로컬 AI 추출기(127.0.0.1:8765) 연동 ====================
+  async function checkLocalExtractorBridge() {
+    localBridgePill.textContent = '⚪ 연결 확인 중...';
+    localBridgePill.className = 'bridge-pill bridge-off';
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1800);
+      const res = await fetch(`${LOCAL_BRIDGE_URL}/api/health`, { signal: ctrl.signal });
+      clearTimeout(t);
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        if (data.envReady) {
+          localBridgeReady = true;
+          localBridgePill.textContent = '● 맥 로컬 추출기 연결됨';
+          localBridgePill.className = 'bridge-pill bridge-on';
+          localBridgeHint.textContent = '유튜브 링크를 입력한 뒤 버튼을 누르면 기타 제거 배킹 MP3·초안 타브·BPM이 자동으로 로드됩니다.';
+          btnRunLocalExtract.disabled = localExtractRunning;
+        } else {
+          localBridgeReady = false;
+          localBridgePill.textContent = '⚠ setup.sh 1회 설치 필요';
+          localBridgePill.className = 'bridge-pill bridge-warn';
+          localBridgeHint.textContent = '로컬 서버는 켜져 있지만 전용 conda 환경이 아직 없습니다. 터미널에서 ./setup.sh를 1회 실행해 주세요.';
+          btnRunLocalExtract.disabled = true;
+        }
+        return;
+      }
+    } catch {}
+
+    localBridgeReady = false;
+    localBridgePill.textContent = '⚪ 맥 로컬 추출기 미실행';
+    localBridgePill.className = 'bridge-pill bridge-off';
+    localBridgeHint.innerHTML = '맥북에서 <strong>🎸 기타 추출 서버 켜기.command</strong>를 더블클릭(또는 자동 시작 등록)하면 버튼 한 번으로 배킹 MP3와 초안 타브가 앱에 자동 로드됩니다.';
+    btnRunLocalExtract.disabled = true;
+  }
+
+  async function loadAudioFromBridgeUrl(relUrl, fileName) {
+    const song = getActiveSong();
+    if (!song || !relUrl) return;
+    const res = await fetch(`${LOCAL_BRIDGE_URL}${relUrl}`);
+    if (!res.ok) throw new Error('음원 파일을 불러오지 못했습니다.');
+    const blob = await res.blob();
+    await Storage.saveBlob(song.id, 'audio', blob, { name: fileName, type: blob.type || 'audio/mpeg' });
+    song.audioFileName = fileName;
+    audioFileName.textContent = `🎵 ${fileName}`;
+    song.updatedAt = Date.now();
+    persistSongs();
+    await audioPlayer.loadBlob(blob);
+    setAudioControlsEnabled(true);
+  }
+
+  btnCheckLocalBridge.addEventListener('click', () => checkLocalExtractorBridge());
+
+  btnRunLocalExtract.addEventListener('click', async () => {
+    if (!localBridgeReady || localExtractRunning) return;
+    const rawUrl = inputYoutubeUrl.value.trim() || getActiveSong()?.youtubeUrl || '';
+    const vid = window.extractYouTubeVideoId(rawUrl);
+    if (!vid) {
+      alert('먼저 위 입력창에 유튜브 링크를 붙여넣어 주세요!');
+      inputYoutubeUrl.focus();
+      return;
+    }
+
+    const canonicalUrl = `https://www.youtube.com/watch?v=${vid}`;
+    const song = getActiveSong();
+    if (song && song.youtubeUrl !== canonicalUrl) {
+      song.youtubeUrl = canonicalUrl;
+      inputYoutubeUrl.value = canonicalUrl;
+      persistSongs();
+      ytController.loadVideo(canonicalUrl);
+    }
+
+    localExtractRunning = true;
+    btnRunLocalExtract.disabled = true;
+    localExtractProgressWrap.hidden = false;
+    localExtractDoneRow.hidden = true;
+    localExtractStage.textContent = '맥 로컬 AI 추출 요청 중...';
+    localExtractPct.textContent = '5%';
+    localExtractBar.style.width = '5%';
+
+    try {
+      const startRes = await fetch(`${LOCAL_BRIDGE_URL}/api/extract`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: canonicalUrl,
+          tuning: selectExtractTuning.value,
+          noVocals: chkExtractNoVocals.checked,
+          noTab: false
+        })
+      });
+      const startData = await startRes.json().catch(() => ({}));
+      if (!startRes.ok || !startData.ok) {
+        throw new Error(startData.error || '추출 시작 실패');
+      }
+
+      const jobId = startData.jobId;
+      const poll = setInterval(async () => {
+        try {
+          const jr = await fetch(`${LOCAL_BRIDGE_URL}/api/job/${jobId}`);
+          const jd = await jr.json().catch(() => ({}));
+          const job = jd.job;
+          if (!job) return;
+
+          localExtractStage.textContent = job.stageText || '처리 중...';
+          localExtractPct.textContent = `${job.percent || 0}%`;
+          localExtractBar.style.width = `${job.percent || 0}%`;
+
+          if (job.status === 'done' && job.result) {
+            clearInterval(poll);
+            lastExtractedJob = { jobId, result: job.result };
+
+            const targetSong = getActiveSong();
+            if (targetSong) {
+              if (targetSong.title === '새 연습곡' && job.result.title) {
+                targetSong.title = job.result.title;
+                inputSongTitle.value = targetSong.title;
+              }
+              if (job.result.bpm) {
+                targetSong.bpm = Math.max(30, Math.min(240, Math.round(job.result.bpm)));
+                inputSongBpm.value = String(targetSong.bpm);
+                metro.setBpm(targetSong.bpm);
+              }
+              if (job.result.tabText) {
+                targetSong.textTab = job.result.tabText;
+                textareaTextTab.value = job.result.tabText;
+                textTabViewer.textContent = job.result.tabText;
+              }
+              targetSong.updatedAt = Date.now();
+              persistSongs();
+            }
+
+            // 배킹 트랙 MP3를 자동으로 우측 배킹 플레이어에 로드
+            const backingRel = chkExtractNoVocals.checked && job.result.noVocalsUrl
+              ? job.result.noVocalsUrl
+              : job.result.backingUrl;
+            const backingName = chkExtractNoVocals.checked && job.result.noVocalsFile
+              ? job.result.noVocalsFile
+              : job.result.backingFile;
+
+            await loadAudioFromBridgeUrl(backingRel, backingName);
+            localExtractStage.textContent = `✅ 완료! 배킹 트랙·초안 타브·BPM(${job.result.bpm})이 앱에 자동 로드되었습니다.`;
+            localExtractDoneRow.hidden = false;
+            localExtractRunning = false;
+            btnRunLocalExtract.disabled = !localBridgeReady;
+          } else if (job.status === 'error') {
+            clearInterval(poll);
+            localExtractStage.textContent = `❌ 추출 실패: ${job.error || '오류 발생'}`;
+            localExtractRunning = false;
+            btnRunLocalExtract.disabled = !localBridgeReady;
+          }
+        } catch {}
+      }, 1000);
+    } catch (err) {
+      localExtractStage.textContent = `❌ ${err?.message || '로컬 서버와 통신할 수 없습니다.'}`;
+      localExtractRunning = false;
+      btnRunLocalExtract.disabled = !localBridgeReady;
+    }
+  });
+
+  btnLoadExtractedBacking.addEventListener('click', async () => {
+    if (!lastExtractedJob?.result) return;
+    const r = lastExtractedJob.result;
+    await loadAudioFromBridgeUrl(r.backingUrl, r.backingFile);
+    btnLoadExtractedBacking.classList.add('is-active');
+    btnLoadExtractedGuitar.classList.remove('is-active');
+  });
+
+  btnLoadExtractedGuitar.addEventListener('click', async () => {
+    if (!lastExtractedJob?.result) return;
+    const r = lastExtractedJob.result;
+    await loadAudioFromBridgeUrl(r.guitarUrl, r.guitarFile);
+    btnLoadExtractedGuitar.classList.add('is-active');
+    btnLoadExtractedBacking.classList.remove('is-active');
+  });
+
+  btnViewExtractedTab.addEventListener('click', () => {
+    switchViewerTab('text');
+  });
+
+  btnOpenExtractedFolder.addEventListener('click', () => {
+    if (!lastExtractedJob?.jobId) return;
+    fetch(`${LOCAL_BRIDGE_URL}/api/open-folder/${lastExtractedJob.jobId}`, { method: 'POST' }).catch(() => {});
+  });
+
   btnYtPlayPause.addEventListener('click', () => ytController.playPause());
   btnYtBack5.addEventListener('click', () => ytController.seekRelative(-5));
   btnYtFwd5.addEventListener('click', () => ytController.seekRelative(5));
@@ -1223,4 +1428,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   selectSong(activeSongId);
   initCloudSync();
+  checkLocalExtractorBridge();
 });
