@@ -1,9 +1,11 @@
 // Google Drive API v3 연동 모듈 (drive.file 범위 전용)
-// - 내 드라이브 > "🎸 Guitar Practice Studio" > "<곡명>" 폴더를 자동 생성해 깔끔하게 보관
+// - 내 드라이브 > "vibe" > "🎸 Guitar Practice Studio" > "<곡명>" 폴더를 자동 생성해 깔끔하게 보관
 // - MP3/WAV 배킹 트랙, Guitar Pro(.gp), PDF/이미지 파일을 Resumable Upload로 안전하게 업로드/다운로드
 
 (function attachDriveSync(global) {
-  const ROOT_FOLDER_NAME = '🎸 Guitar Practice Studio';
+  const TOP_FOLDER_NAME = 'vibe';
+  const APP_FOLDER_NAME = '🎸 Guitar Practice Studio';
+  const ROOT_FOLDER_NAME = `${TOP_FOLDER_NAME} / ${APP_FOLDER_NAME}`;
   const DRIVE_API = 'https://www.googleapis.com/drive/v3';
   const DRIVE_UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
   const FOLDER_MIME = 'application/vnd.google-apps.folder';
@@ -56,12 +58,15 @@
     return data;
   }
 
-  async function verifyFolderExists(token, folderId) {
+  async function verifyFolderExists(token, folderId, expectedParentId = '') {
     if (!folderId) return null;
     try {
-      const meta = await driveJsonRequest(token, `/files/${encodeURIComponent(folderId)}?fields=id,name,trashed`);
-      if (meta && meta.id && !meta.trashed) return meta.id;
-      return null;
+      const meta = await driveJsonRequest(token, `/files/${encodeURIComponent(folderId)}?fields=id,name,trashed,parents`);
+      if (!meta || !meta.id || meta.trashed) return null;
+      if (expectedParentId && Array.isArray(meta.parents) && !meta.parents.includes(expectedParentId)) {
+        return null;
+      }
+      return meta.id;
     } catch (err) {
       if (err.status === 404) return null;
       throw err;
@@ -69,7 +74,7 @@
   }
 
   async function findOrCreateFolder(token, name, parentId = 'root', cachedId = '') {
-    const verified = await verifyFolderExists(token, cachedId);
+    const verified = await verifyFolderExists(token, cachedId, parentId !== 'root' ? parentId : '');
     if (verified) return verified;
 
     const safeName = escapeDriveQueryStr(name);
@@ -99,8 +104,9 @@
     return created.id;
   }
 
-  async function ensureRootFolder(token, cachedRootId = '') {
-    return findOrCreateFolder(token, ROOT_FOLDER_NAME, 'root', cachedRootId);
+  async function ensureRootFolder(token, cachedAppFolderId = '') {
+    const vibeFolderId = await findOrCreateFolder(token, TOP_FOLDER_NAME, 'root', '');
+    return findOrCreateFolder(token, APP_FOLDER_NAME, vibeFolderId, cachedAppFolderId);
   }
 
   async function ensureSongFolder(token, rootFolderId, songTitle, cachedSongFolderId = '') {
