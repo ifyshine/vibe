@@ -21,6 +21,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const rangeStrumSpeed = document.getElementById('rangeStrumSpeed');
   const labelStrumSpeed = document.getElementById('labelStrumSpeed');
   const btnPreviewStrum = document.getElementById('btnPreviewStrum');
+  const cardModeHeader = document.getElementById('cardModeHeader');
+  const cardModeTitle = document.getElementById('cardModeTitle');
+  const cardModeTab = document.getElementById('cardModeTab');
+  const cardModeExtra = document.getElementById('cardModeExtra');
   const btnMuteToggle = document.getElementById('btnMuteToggle');
   const btnQuickSaveForm = document.getElementById('btnQuickSaveForm');
   const btnCopyShareLink = document.getElementById('btnCopyShareLink');
@@ -1748,9 +1752,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const scaleParam = getParam('scale', 's');
     const rootParam = getParam('root', 'key', 'r');
     const guideParam = getParam('guide');
+    const cardParam = getParam('card', 'embed', 'clean', 'minimal');
+    const isCardMode = cardParam === '1' || cardParam.toLowerCase() === 'true';
 
     const hasAnyContentParam = Boolean(chordParam || fretsParam || notesParam || scaleParam);
-    const hasAnyViewParam = Boolean(tuningParam || startParam || endParam || displayParam || titleParam);
+    const hasAnyViewParam = Boolean(tuningParam || startParam || endParam || displayParam || titleParam || isCardMode);
     if (!hasAnyContentParam && !hasAnyViewParam) {
       return false;
     }
@@ -1955,6 +1961,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
     updateStatusBar();
     updateChordVerifier(false);
+
+    if (isCardMode) {
+      document.body.classList.add('card-mode');
+      if (cardModeHeader) cardModeHeader.hidden = false;
+      if (cardModeTitle) cardModeTitle.textContent = inputTitle.value || fretboard.title || '기타 지판 다이어그램';
+      if (cardModeTab && ChordEngine) {
+        const tabStr = ChordEngine.getTabFromMarkers(Array.from(fretboard.markers.values()));
+        cardModeTab.textContent = `TAB: ${tabStr}`;
+      }
+      if (cardModeExtra) {
+        const extraParts = [];
+        if (fretboard.currentTuningKey !== 'standard' && TUNING_PRESETS[fretboard.currentTuningKey]) {
+          extraParts.push(TUNING_PRESETS[fretboard.currentTuningKey].name);
+        }
+        if (fretboard.displayMode === 'intervals') extraParts.push('도수(Interval)');
+        if (pianoState.showScaleGuide && ChordEngine) {
+          const scInfo = ChordEngine.getScaleInfo(pianoState.rootPc, pianoState.scaleId);
+          extraParts.push(`가이드: ${scInfo.title}`);
+        }
+        if (extraParts.length > 0) {
+          cardModeExtra.textContent = extraParts.join(' · ');
+          cardModeExtra.hidden = false;
+        } else {
+          cardModeExtra.hidden = true;
+        }
+      }
+      fretboard.render();
+      return true;
+    }
 
     if (hasAnyContentParam) {
       const label = inputTitle.value || '공유된 지판';
