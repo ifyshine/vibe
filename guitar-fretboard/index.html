@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>기타 지판 다이어그램 스튜디오 | Guitar Fretboard Studio</title>
   <meta name="description" content="클릭으로 기타 음을 확인하고 루트음을 지정하며, 이미지로 다운로드하거나 클립보드로 복사할 수 있는 스마트 기타 지판 연습 도구">
-  <link rel="stylesheet" href="style.css?v=20261227-2">
+  <link rel="stylesheet" href="style.css?v=20261227-4">
 </head>
 <body>
   <!-- 상단 네비게이션 헤더 -->
@@ -182,6 +182,29 @@
     <section class="fretboard-card">
       <div class="canvas-wrapper">
         <canvas id="fretboardCanvas"></canvas>
+      </div>
+
+      <!-- 스트럼 음량 & 속도 컨트롤 바 -->
+      <div class="strum-mixer-bar" aria-label="스트럼 음량 및 속도 조절">
+        <div class="mixer-control">
+          <label for="rangeAudioVolume" class="mixer-label">🔊 음량</label>
+          <input type="range" id="rangeAudioVolume" class="mixer-slider" min="5" max="100" step="5" value="78">
+          <span id="labelAudioVolume" class="mixer-value">78%</span>
+        </div>
+
+        <div class="mixer-divider" aria-hidden="true"></div>
+
+        <div class="mixer-control">
+          <label for="rangeStrumSpeed" class="mixer-label">⚡ 스트럼 속도</label>
+          <span class="mixer-edge-tag">느림</span>
+          <input type="range" id="rangeStrumSpeed" class="mixer-slider" min="10" max="150" step="2" value="116">
+          <span class="mixer-edge-tag">빠름</span>
+          <span id="labelStrumSpeed" class="mixer-value mixer-value-wide">보통 (44ms)</span>
+        </div>
+
+        <button type="button" id="btnPreviewStrum" class="btn btn-sm mixer-preview-btn" title="현재 음량·속도로 바로 스트럼 들어보기">
+          <span>▶</span> 들어보기
+        </button>
       </div>
 
       <!-- 상호작용 안내 배너 -->
@@ -423,9 +446,9 @@
   <!-- 스크립트 연결 -->
   <script src="../firebase-config.js?v=20261203-12"></script>
   <script src="../firebase-sync.js?v=20261203-12"></script>
-  <script src="audio.js?v=20261227-3"></script>
+  <script src="audio.js?v=20261227-4"></script>
   <script src="fretboard.js?v=20261203-12"></script>
   <script src="chords.js?v=20261203-12"></script>
-  <script src="app.js?v=20261227-3"></script>
+  <script src="app.js?v=20261227-4"></script>
 </body>
 </html>

@@ -1997,6 +1997,81 @@ body {
   justify-content: center;
 }
 
+/* 스트럼 음량 & 속도 믹서 바 */
+.strum-mixer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 10px 14px;
+  border-radius: 11px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.mixer-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 210px;
+}
+
+.mixer-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.mixer-edge-tag {
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.mixer-slider {
+  flex: 1;
+  min-width: 90px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+  height: 5px;
+}
+
+.mixer-value {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  min-width: 40px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mixer-value-wide {
+  min-width: 98px;
+}
+
+.mixer-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.mixer-preview-btn {
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .mixer-divider {
+    display: none;
+  }
+  .mixer-control {
+    min-width: 100%;
+  }
+}
+
 /* =========================================================
    기능 5: 내장 ✨ AI 기타 코치 패널
    ========================================================= */

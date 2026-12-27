@@ -73,10 +73,36 @@ class GuitarAudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.isMuted = false;
-    this.volume = 0.78;
+    this.volume = this.loadSavedVolume();
+    this.strumIntervalMs = this.loadSavedStrumMs();
     this.toneKey = this.loadSavedToneKey();
     this.audioBufferCache = new Map();
     this.reverbBuffer = null;
+  }
+
+  loadSavedVolume() {
+    try {
+      const saved = parseFloat(localStorage.getItem('guitar_fretboard_volume_v1'));
+      if (Number.isFinite(saved) && saved >= 0.05 && saved <= 1) return saved;
+    } catch {}
+    return 0.78;
+  }
+
+  loadSavedStrumMs() {
+    try {
+      const saved = parseInt(localStorage.getItem('guitar_fretboard_strum_ms_v1'), 10);
+      if (Number.isFinite(saved) && saved >= 10 && saved <= 150) return saved;
+    } catch {}
+    return 44;
+  }
+
+  setStrumIntervalMs(ms) {
+    const clamped = Math.max(10, Math.min(150, Math.round(Number(ms) || 44)));
+    this.strumIntervalMs = clamped;
+    try {
+      localStorage.setItem('guitar_fretboard_strum_ms_v1', String(clamped));
+    } catch {}
+    return this.strumIntervalMs;
   }
 
   loadSavedToneKey() {
@@ -232,10 +258,14 @@ class GuitarAudioEngine {
   }
 
   setVolume(val) {
-    this.volume = Math.max(0, Math.min(1, val));
+    this.volume = Math.max(0, Math.min(1, Number(val)));
+    try {
+      localStorage.setItem('guitar_fretboard_volume_v1', String(this.volume));
+    } catch {}
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : this.volume, this.ctx.currentTime);
+      this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : this.volume, this.ctx.currentTime, 0.015);
     }
+    return this.volume;
   }
 
   toggleMute() {
@@ -445,10 +475,11 @@ class GuitarAudioEngine {
 
     const count = sorted.length;
     const baseVelocity = Math.min(0.74, 1.45 / Math.sqrt(count + 1));
-    const strumInterval = 0.044; // 44ms 부드럽고 여유 있는 클린 스트럼
+    const strumInterval = (this.strumIntervalMs || 44) / 1000;
+    const maxJitter = Math.min(0.006, strumInterval * 0.14);
 
     sorted.forEach((item, index) => {
-      const jitter = (Math.random() - 0.5) * 0.006;
+      const jitter = (Math.random() - 0.5) * maxJitter;
       const delay = Math.max(0, index * strumInterval + jitter);
       // 스트럼 뒤쪽 고음현을 살짝 더 부드럽게 터치
       const taper = 1 - (index / Math.max(count, 1)) * 0.14;

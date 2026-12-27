@@ -16,6 +16,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnClearAll = document.getElementById('btnClearAll');
   const btnStrum = document.getElementById('btnStrum');
   const selectGuitarTone = document.getElementById('selectGuitarTone');
+  const rangeAudioVolume = document.getElementById('rangeAudioVolume');
+  const labelAudioVolume = document.getElementById('labelAudioVolume');
+  const rangeStrumSpeed = document.getElementById('rangeStrumSpeed');
+  const labelStrumSpeed = document.getElementById('labelStrumSpeed');
+  const btnPreviewStrum = document.getElementById('btnPreviewStrum');
   const btnMuteToggle = document.getElementById('btnMuteToggle');
   const btnQuickSaveForm = document.getElementById('btnQuickSaveForm');
   const btnCopyShareLink = document.getElementById('btnCopyShareLink');
@@ -1445,6 +1450,62 @@ document.addEventListener('DOMContentLoaded', () => {
       if (fretboard.markers.size > 0) {
         fretboard.strumAll();
       }
+    });
+  }
+
+  // 스트럼 음량 & 속도 슬라이더 (오른쪽 = 빠름 / 왼쪽 = 느린 아르페지오)
+  function formatStrumSpeedLabel(ms) {
+    if (ms <= 24) return `빠름 (${ms}ms)`;
+    if (ms <= 62) return `보통 (${ms}ms)`;
+    if (ms <= 105) return `느림 (${ms}ms)`;
+    return `아르페지오 (${ms}ms)`;
+  }
+
+  if (rangeAudioVolume && window.guitarAudio) {
+    const initVolPct = Math.round((window.guitarAudio.volume ?? 0.78) * 100);
+    rangeAudioVolume.value = String(initVolPct);
+    if (labelAudioVolume) labelAudioVolume.textContent = `${initVolPct}%`;
+
+    rangeAudioVolume.addEventListener('input', (e) => {
+      const pct = parseInt(e.target.value, 10) || 78;
+      window.guitarAudio.setVolume(pct / 100);
+      if (labelAudioVolume) labelAudioVolume.textContent = `${pct}%`;
+    });
+
+    rangeAudioVolume.addEventListener('change', () => {
+      if (!window.guitarAudio.isMuted && fretboard.markers.size > 0) {
+        fretboard.strumAll();
+      }
+    });
+  }
+
+  if (rangeStrumSpeed && window.guitarAudio) {
+    const initMs = window.guitarAudio.strumIntervalMs || 44;
+    // 슬라이더 값(10..150)을 반전해 오른쪽이 빠름(10ms), 왼쪽이 느림(150ms)이 되도록 매핑
+    rangeStrumSpeed.value = String(Math.max(10, Math.min(150, 160 - initMs)));
+    if (labelStrumSpeed) labelStrumSpeed.textContent = formatStrumSpeedLabel(initMs);
+
+    rangeStrumSpeed.addEventListener('input', (e) => {
+      const sliderVal = parseInt(e.target.value, 10) || 116;
+      const ms = Math.max(10, Math.min(150, 160 - sliderVal));
+      window.guitarAudio.setStrumIntervalMs(ms);
+      if (labelStrumSpeed) labelStrumSpeed.textContent = formatStrumSpeedLabel(ms);
+    });
+
+    rangeStrumSpeed.addEventListener('change', () => {
+      if (!window.guitarAudio.isMuted && fretboard.markers.size > 0) {
+        fretboard.strumAll();
+      }
+    });
+  }
+
+  if (btnPreviewStrum) {
+    btnPreviewStrum.addEventListener('click', () => {
+      if (fretboard.markers.size === 0) {
+        showToast('⚠️ 지판에 음을 먼저 찍어 주세요.');
+        return;
+      }
+      fretboard.strumAll();
     });
   }
 
