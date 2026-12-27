@@ -46,6 +46,7 @@ fs.mkdirSync(DIST, { recursive: true });
 
 const DEPLOY_ENTRIES = [
   'index.html',
+  'tailwind.css',
   'firebase-config.js',
   'firebase-sync.js',
   'pomodoro',

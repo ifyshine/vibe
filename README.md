@@ -71,3 +71,12 @@ open pomodoro/index.html
 
 ---
 © 2026 Focus & Life Suite. All rights reserved.
+
+## 🎨 Tailwind CSS 빌드
+
+Tailwind는 CDN 스크립트 대신 빌드된 `tailwind.css`를 사용합니다. HTML에 새 클래스를 추가했다면 로컬 확인 전에 다시 빌드하세요. (GitHub Pages 배포 시에는 자동으로 빌드됩니다.)
+
+```bash
+npm ci --ignore-scripts
+npm run build:css
+```

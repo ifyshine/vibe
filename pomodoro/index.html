@@ -11,60 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              50: '#f0f3ff',
-              100: '#e0e7ff',
-              500: '#6366f1',
-              600: '#4f46e5',
-              700: '#4338ca',
-            },
-            work: {
-              light: '#fff1f2',
-              DEFAULT: '#f43f5e',
-              dark: '#e11d48',
-              glow: 'rgba(244, 63, 94, 0.35)',
-            },
-            shortBreak: {
-              light: '#ecfdf5',
-              DEFAULT: '#10b981',
-              dark: '#059669',
-              glow: 'rgba(16, 185, 129, 0.35)',
-            },
-            longBreak: {
-              light: '#f0f9ff',
-              DEFAULT: '#0284c7',
-              dark: '#0369a1',
-              glow: 'rgba(2, 132, 199, 0.35)',
-            }
-          },
-          animation: {
-            'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-            'float': 'float 6s ease-in-out infinite',
-          },
-          keyframes: {
-            float: {
-              '0%, 100%': { transform: 'translateY(0px)' },
-              '50%': { transform: 'translateY(-8px)' },
-            }
-          }
-        }
-      }
-    }
-  </script>
-
   <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@1.96.0/dist/umd/lucide.min.js" integrity="sha384-pCpzBAhbUvzob+JhWwO2IDuVvjbxosYZPe/7lSsOKZkaFA1ZrCfu4oSgZrj69AXt" crossorigin="anonymous"></script>
 
   <!-- Shared Firebase Config & Sync Helper -->
   <script src="../firebase-config.js"></script>
@@ -119,6 +67,9 @@
       background: radial-gradient(circle at 50% 20%, rgba(2, 132, 199, 0.15) 0%, rgba(2, 132, 199, 0) 70%);
     }
   </style>
+
+  <!-- Tailwind CSS (빌드 결과물: npm run build:css) -->
+  <link rel="stylesheet" href="tailwind.css">
 </head>
 <body class="h-full bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans transition-colors duration-500 antialiased selection:bg-rose-500 selection:text-white">
   
@@ -792,7 +743,7 @@
           <i data-lucide="target" class="w-4 h-4 shrink-0 text-rose-500"></i>
           <span class="truncate font-bold text-slate-800 dark:text-slate-200">현재 목표:</span>
           <span class="truncate text-rose-600 dark:text-rose-400 font-semibold">${escapeHtml(activeTodo.title)}</span>
-          <span class="ml-auto text-xs bg-rose-500/20 px-2 py-0.5 rounded-full font-bold">🍅 ${activeTodo.completedPomo || 0}/${activeTodo.estimatedPomo || 1}</span>
+          <span class="ml-auto text-xs bg-rose-500/20 px-2 py-0.5 rounded-full font-bold">🍅 ${Number(activeTodo.completedPomo) || 0}/${Number(activeTodo.estimatedPomo) || 1}</span>
         `;
       } else {
         elActiveTaskBanner.innerHTML = `
@@ -826,7 +777,7 @@
         elTodoList.innerHTML = filtered.map(todo => {
           const isActive = todo.id === activeTodoId;
           return `
-            <li data-id="${todo.id}" class="group p-3.5 rounded-2xl transition-all duration-200 flex items-center justify-between gap-3 ${
+            <li data-id="${escapeHtml(todo.id)}" class="group p-3.5 rounded-2xl transition-all duration-200 flex items-center justify-between gap-3 ${
               isActive 
                 ? 'bg-rose-500/10 dark:bg-rose-500/20 border border-rose-500/40 shadow-sm' 
                 : 'bg-slate-100/70 dark:bg-slate-900/60 hover:bg-slate-200/50 dark:hover:bg-slate-800/60 border border-slate-200/50 dark:border-slate-800/50'
@@ -834,7 +785,7 @@
               <div class="flex items-center gap-3 min-w-0 flex-1">
                 <!-- Checkbox -->
                 <button 
-                  onclick="toggleTodoComplete('${todo.id}')"
+                  data-todo-action="toggle"
                   class="w-5 h-5 rounded-lg border-2 transition-all flex items-center justify-center shrink-0 ${
                     todo.completed
                       ? 'bg-rose-500 border-rose-500 text-white'
@@ -854,12 +805,12 @@
               <div class="flex items-center gap-2 shrink-0">
                 <!-- Pomodoro Counter Badge -->
                 <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
-                  🍅 ${todo.completedPomo || 0}/${todo.estimatedPomo || 1}
+                  🍅 ${Number(todo.completedPomo) || 0}/${Number(todo.estimatedPomo) || 1}
                 </span>
 
                 <!-- Set Active Target Button -->
                 <button
-                  onclick="setActiveTodo('${todo.id}')"
+                  data-todo-action="activate"
                   title="${isActive ? '목표 선택 해제' : '타이머 목표로 설정'}"
                   class="p-1.5 rounded-lg transition-all ${
                     isActive
@@ -872,7 +823,7 @@
 
                 <!-- Delete Button -->
                 <button
-                  onclick="deleteTodo('${todo.id}')"
+                  data-todo-action="delete"
                   title="삭제"
                   class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-all opacity-0 group-hover:opacity-100"
                 >
@@ -904,6 +855,16 @@
       renderTodos();
     }
 
+    // 할 일 ID를 인라인 onclick(JS 문자열)에 넣지 않고 data 속성 + 이벤트 위임으로 처리
+    elTodoList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-todo-action]');
+      const id = btn?.closest('li')?.dataset.id;
+      if (!id) return;
+      if (btn.dataset.todoAction === 'toggle') toggleTodoComplete(id);
+      if (btn.dataset.todoAction === 'activate') setActiveTodo(id);
+      if (btn.dataset.todoAction === 'delete') deleteTodo(id);
+    });
+
     window.toggleTodoComplete = function(id) {
       const todo = todos.find(t => t.id === id);
       if (todo) {
@@ -930,7 +891,7 @@
     };
 
     function escapeHtml(str) {
-      return str.replace(/[&<>"']/g, m => ({
+      return String(str ?? '').replace(/[&<>"']/g, m => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
       })[m]);
     }

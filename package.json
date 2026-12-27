@@ -1,0 +1,13 @@
+{
+  "name": "vibe",
+  "private": true,
+  "scripts": {
+    "build:css": "npm run css:portal && npm run css:menu && npm run css:pomodoro",
+    "css:portal": "tailwindcss -c tailwind/portal.config.cjs -i tailwind/input.css -o tailwind.css --minify",
+    "css:menu": "tailwindcss -c tailwind/menu-picker.config.cjs -i tailwind/input.css -o menu-picker/tailwind.css --minify",
+    "css:pomodoro": "tailwindcss -c tailwind/pomodoro.config.cjs -i tailwind/input.css -o pomodoro/tailwind.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.19"
+  }
+}
