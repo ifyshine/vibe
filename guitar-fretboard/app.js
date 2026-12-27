@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnStrum = document.getElementById('btnStrum');
   const btnMuteToggle = document.getElementById('btnMuteToggle');
   const btnQuickSaveForm = document.getElementById('btnQuickSaveForm');
+  const btnCopyShareLink = document.getElementById('btnCopyShareLink');
   const btnCopyClipboard = document.getElementById('btnCopyClipboard');
   const btnDownloadImage = document.getElementById('btnDownloadImage');
   const displayModeButtons = document.querySelectorAll('#displayModeControl .seg-btn');
@@ -1478,6 +1479,475 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // =========================================================================
+  // 기능 5: URL 딥링크 (?chord=, ?scale=, ?frets=, ?notes=) & 공유 링크 생성
+  // (Gemini Gem 등 외부 AI가 특정 코드·스케일·운지를 바로 여는 링크 생성 지원)
+  // =========================================================================
+  const SCALE_ID_ALIASES = {
+    major: 'major',
+    ionian: 'major',
+    maj: 'major',
+    minor: 'minor',
+    natural_minor: 'minor',
+    naturalminor: 'minor',
+    aeolian: 'minor',
+    min: 'minor',
+    harmonic_minor: 'harmonic_minor',
+    harmonicminor: 'harmonic_minor',
+    melodic_minor: 'melodic_minor',
+    melodicminor: 'melodic_minor',
+    major_pentatonic: 'major_pentatonic',
+    majorpentatonic: 'major_pentatonic',
+    pentatonic_major: 'major_pentatonic',
+    maj_pentatonic: 'major_pentatonic',
+    minor_pentatonic: 'minor_pentatonic',
+    minorpentatonic: 'minor_pentatonic',
+    pentatonic_minor: 'minor_pentatonic',
+    min_pentatonic: 'minor_pentatonic',
+    pentatonic: 'minor_pentatonic',
+    blues: 'blues',
+    minor_blues: 'blues',
+    blues_minor: 'blues',
+    dorian: 'dorian',
+    mixolydian: 'mixolydian',
+    lydian: 'lydian',
+    phrygian: 'phrygian'
+  };
+
+  const TUNING_ALIASES = {
+    standard: 'standard',
+    std: 'standard',
+    eadgbe: 'standard',
+    dropd: 'dropD',
+    drop_d: 'dropD',
+    'drop-d': 'dropD',
+    dadgad: 'dadgad',
+    halfstepdown: 'halfStepDown',
+    half_step_down: 'halfStepDown',
+    'half-step-down': 'halfStepDown',
+    eb: 'halfStepDown',
+    flat: 'halfStepDown'
+  };
+
+  const ROOT_NOTE_PC_MAP = {
+    c: 0, 'b#': 0,
+    'c#': 1, db: 1,
+    d: 2,
+    'd#': 3, eb: 3,
+    e: 4, fb: 4,
+    f: 5, 'e#': 5,
+    'f#': 6, gb: 6,
+    g: 7,
+    'g#': 8, ab: 8,
+    a: 9,
+    'a#': 10, bb: 10,
+    b: 11, cb: 11
+  };
+
+  function normalizeSharpToken(str) {
+    return String(str || '')
+      .trim()
+      .replace(/♯/g, '#')
+      .replace(/♭/g, 'b')
+      .replace(/sharp/gi, '#');
+  }
+
+  function parsePitchClassParam(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    const trimmed = normalizeSharpToken(raw);
+    if (/^\d+$/.test(trimmed)) {
+      const n = parseInt(trimmed, 10);
+      if (n >= 0 && n <= 11) return { pc: n, preferFlats: false };
+    }
+    const low = trimmed.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ROOT_NOTE_PC_MAP, low)) {
+      return { pc: ROOT_NOTE_PC_MAP[low], preferFlats: low.includes('b') && low !== 'b' };
+    }
+    return null;
+  }
+
+  function normalizeScaleIdParam(raw) {
+    if (!raw) return null;
+    const key = String(raw).trim().toLowerCase().replace(/[\s-]+/g, '_');
+    return SCALE_ID_ALIASES[key] || null;
+  }
+
+  function normalizeTuningParam(raw) {
+    if (!raw) return null;
+    const key = String(raw).trim().toLowerCase().replace(/\s+/g, '');
+    return TUNING_ALIASES[key] || null;
+  }
+
+  function plotScaleOnFretboard(rootPc, scaleId, { showToastFeedback = false } = {}) {
+    if (!ChordEngine) return null;
+    const info = ChordEngine.getScaleInfo(rootPc, scaleId);
+    const scaleMarkers = [];
+    const startF = fretboard.startFret;
+    const endF = fretboard.endFret;
+
+    for (let str = 0; str < 6; str++) {
+      for (let f = startF; f <= endF; f++) {
+        const noteInfo = fretboard.getNoteInfo(str, f);
+        if (!noteInfo) continue;
+        const pc = noteInfo.midi % 12;
+        const scaleNote = info.pcMap.get(pc);
+        if (scaleNote) {
+          scaleMarkers.push({
+            stringIndex: str,
+            fret: f,
+            type: scaleNote.isRoot ? 'root' : 'normal',
+            customText: '',
+            color: null
+          });
+        }
+      }
+    }
+
+    voicingBar.hidden = true;
+    setInputMode('scale');
+    fretboard.setMarkers(scaleMarkers, {
+      useFlats: info.preferFlats,
+      selectRoot: false
+    });
+
+    const title = `${info.fullTitle} (${startF}~${endF}F)`;
+    inputTitle.value = title;
+    fretboard.title = title;
+
+    updateStatusBar();
+    updateChordVerifier(false);
+    renderPianoKeyboard();
+    if (showToastFeedback) {
+      showToast(`🎹 <b>${escapeHtml(info.title)}</b> 구성음을 기타 지판(${startF}~${endF}프렛)에 표시했습니다!`, 'success');
+    }
+    return info;
+  }
+
+  function applyUrlParamsOnLoad() {
+    let rawSearch = window.location.search || '';
+    const rawHash = window.location.hash || '';
+    if (rawSearch && rawHash.startsWith('#') && /[=/?][A-Ga-g]$/.test(rawSearch)) {
+      // LLM 등이 '#'을 %23으로 인코딩하지 않고 (?chord=F#m7b5, ?chord=D/F#&voicing=1 등) 넘긴 경우 자동 복구
+      rawSearch = rawSearch + '%23' + rawHash.slice(1);
+    } else if (!rawSearch && rawHash && rawHash.includes('=')) {
+      rawSearch = '?' + rawHash.replace(/^#+\??/, '');
+    }
+    const params = new URLSearchParams(rawSearch);
+    const getParam = (...keys) => {
+      for (const k of keys) {
+        const v = params.get(k);
+        if (v !== null && v.trim() !== '') return v.trim();
+      }
+      return '';
+    };
+
+    const tuningParam = getParam('tuning');
+    const startParam = getParam('start', 'from');
+    const endParam = getParam('end', 'to');
+    const displayParam = getParam('display');
+    const flatsParam = getParam('flats');
+    const titleParam = getParam('title');
+
+    const chordParam = getParam('chord', 'c');
+    const voicingParam = getParam('voicing', 'pos', 'v');
+    const fretsParam = getParam('frets', 'tab', 'fingering');
+    const notesParam = getParam('notes', 'markers');
+    const scaleParam = getParam('scale', 's');
+    const rootParam = getParam('root', 'key', 'r');
+    const guideParam = getParam('guide');
+
+    const hasAnyContentParam = Boolean(chordParam || fretsParam || notesParam || scaleParam);
+    const hasAnyViewParam = Boolean(tuningParam || startParam || endParam || displayParam || titleParam);
+    if (!hasAnyContentParam && !hasAnyViewParam) {
+      return false;
+    }
+
+    // 1) 튜닝 / 프렛 범위 / 표시 모드 선적용
+    const normTuning = normalizeTuningParam(tuningParam);
+    if (normTuning && TUNING_PRESETS[normTuning]) {
+      fretboard.currentTuningKey = normTuning;
+      selectTuning.value = normTuning;
+    }
+
+    if (startParam || endParam) {
+      let s = startParam ? parseInt(startParam, 10) : fretboard.startFret;
+      let e = endParam ? parseInt(endParam, 10) : fretboard.endFret;
+      if (Number.isFinite(s) && Number.isFinite(e)) {
+        s = Math.max(0, Math.min(23, s));
+        e = Math.max(s + 1, Math.min(24, e));
+        fretboard.setFretRange(s, e);
+        syncFretRangeUI(s, e);
+      }
+    }
+
+    if (displayParam) {
+      const lowDisp = displayParam.toLowerCase();
+      if (lowDisp === 'intervals' || lowDisp === 'interval' || lowDisp === 'degrees' || lowDisp === 'degree') {
+        setDisplayMode('intervals');
+      } else if (lowDisp === 'notes' || lowDisp === 'note') {
+        setDisplayMode('notes');
+      }
+    }
+
+    const explicitFlats = flatsParam
+      ? (flatsParam === '1' || flatsParam.toLowerCase() === 'true')
+      : null;
+
+    const parsedRoot = parsePitchClassParam(rootParam);
+    const normScaleId = normalizeScaleIdParam(scaleParam);
+    let contentApplied = false;
+
+    // 2) 코드 검색 모드 (?chord=Am7&voicing=2)
+    if (chordParam && ChordEngine) {
+      const cleanChord = normalizeSharpToken(chordParam);
+      const parsed = ChordEngine.parseChordQuery(cleanChord);
+      if (parsed) {
+        const voicings = ChordEngine.findVoicings(parsed, fretboard.tuning, 8);
+        if (voicings.length > 0) {
+          searchState = { parsedChord: parsed, voicings, currentIndex: 0 };
+          inputChordSearch.value = parsed.displayName;
+          hideSuggestions();
+          const requestedPos = parseInt(voicingParam, 10);
+          const idx = Number.isFinite(requestedPos) && requestedPos >= 1
+            ? Math.min(voicings.length - 1, requestedPos - 1)
+            : 0;
+          applySearchVoicing(idx, false);
+          contentApplied = true;
+        }
+      }
+    }
+
+    // 3) 6번줄→1번줄 커스텀 운지 모드 (?frets=x,3,2,0,1,0 또는 5/8 다중음)
+    if (!contentApplied && fretsParam) {
+      const rawTokens = fretsParam.split(/[\s,\-]+/).filter(Boolean);
+      if (rawTokens.length === 6) {
+        const markers = [];
+        const mutedStrings = [];
+        let hasMultiPerString = false;
+
+        for (let i = 0; i < 6; i++) {
+          const stringIndex = 5 - i; // 0번째 토큰 = 6번줄(index 5)
+          const tok = rawTokens[i].trim().toLowerCase();
+          if (tok === 'x' || tok === '-1' || tok === 'm' || tok === 'none') {
+            mutedStrings.push(stringIndex);
+            continue;
+          }
+          const subFrets = tok.split('/').filter(Boolean);
+          if (subFrets.length > 1) hasMultiPerString = true;
+          for (const sf of subFrets) {
+            const fNum = parseInt(sf, 10);
+            if (Number.isFinite(fNum) && fNum >= 0 && fNum <= 24) {
+              markers.push({
+                stringIndex,
+                fret: fNum,
+                type: 'normal',
+                customText: '',
+                color: null
+              });
+            }
+          }
+        }
+
+        if (markers.length > 0) {
+          voicingBar.hidden = true;
+          setInputMode(hasMultiPerString ? 'scale' : 'chord');
+          ensureFretsVisible(markers);
+          fretboard.setMarkers(markers, {
+            useFlats: explicitFlats !== null ? explicitFlats : Boolean(parsedRoot?.preferFlats),
+            selectRoot: false,
+            mutedStrings
+          });
+
+          if (parsedRoot) {
+            fretboard.setRootByPitchClass(parsedRoot.pc);
+          } else if (ChordEngine) {
+            const verifyRes = ChordEngine.verifyChord(Array.from(fretboard.markers.values()));
+            if (verifyRes?.primary) {
+              fretboard.setRootByPitchClass(verifyRes.primary.rootPc);
+              if (!titleParam) {
+                const autoTitle = `${verifyRes.primary.symbol} (${verifyRes.primary.krName})`;
+                inputTitle.value = autoTitle;
+                fretboard.title = autoTitle;
+              }
+            }
+          }
+
+          if (!titleParam && !fretboard.title) {
+            const fallbackTitle = `TAB ${rawTokens.join(' ')}`;
+            inputTitle.value = fallbackTitle;
+            fretboard.title = fallbackTitle;
+          }
+          contentApplied = true;
+        }
+      }
+    }
+
+    // 4) 임의 줄:프렛 마커 모드 (?notes=6:5:r,6:8,5:5,5:7 — 줄번호 1=1번줄 ~ 6=6번줄)
+    if (!contentApplied && notesParam) {
+      const tokens = notesParam.split(/[\s,;]+/).filter(Boolean);
+      const markers = [];
+      for (const tok of tokens) {
+        const parts = tok.split(':');
+        if (parts.length < 2) continue;
+        const strNum = parseInt(parts[0], 10);
+        const fretNum = parseInt(parts[1], 10);
+        const isRootFlag = parts[2] && parts[2].toLowerCase().startsWith('r');
+        if (strNum >= 1 && strNum <= 6 && Number.isFinite(fretNum) && fretNum >= 0 && fretNum <= 24) {
+          markers.push({
+            stringIndex: strNum - 1,
+            fret: fretNum,
+            type: isRootFlag ? 'root' : 'normal',
+            customText: '',
+            color: null
+          });
+        }
+      }
+
+      if (markers.length > 0) {
+        voicingBar.hidden = true;
+        setInputMode('scale');
+        ensureFretsVisible(markers);
+        fretboard.setMarkers(markers, {
+          useFlats: explicitFlats !== null ? explicitFlats : Boolean(parsedRoot?.preferFlats),
+          selectRoot: true
+        });
+        if (parsedRoot && !markers.some(m => m.type === 'root')) {
+          fretboard.setRootByPitchClass(parsedRoot.pc);
+        }
+        contentApplied = true;
+      }
+    }
+
+    // 5) 스케일 & 스케일 가이드 적용 (?scale=minor_pentatonic&root=A)
+    if (normScaleId && ChordEngine) {
+      const targetRootPc = parsedRoot
+        ? parsedRoot.pc
+        : (searchState.parsedChord ? searchState.parsedChord.rootPc : pianoState.rootPc);
+
+      pianoState.rootPc = targetRootPc;
+      pianoState.scaleId = normScaleId;
+      if (selectPianoScale) selectPianoScale.value = normScaleId;
+
+      const guideLower = guideParam.toLowerCase();
+      if (!contentApplied && guideLower !== 'only') {
+        plotScaleOnFretboard(targetRootPc, normScaleId, { showToastFeedback: false });
+        pianoState.showScaleGuide = guideLower !== '0' && guideLower !== 'false';
+        contentApplied = true;
+      } else {
+        // 코드/운지 위에 배경 스케일 가이드 오버레이 동시 표시
+        pianoState.showScaleGuide = guideLower !== '0' && guideLower !== 'false';
+      }
+      renderPianoKeyboard();
+      syncScaleGuideOverlay();
+    } else if (guideParam === '1' || guideParam.toLowerCase() === 'true') {
+      if (parsedRoot) pianoState.rootPc = parsedRoot.pc;
+      pianoState.showScaleGuide = true;
+      renderPianoKeyboard();
+      syncScaleGuideOverlay();
+    }
+
+    if (!contentApplied) {
+      fretboard.loadPreset('c_major_chord');
+    }
+
+    if (explicitFlats !== null) {
+      fretboard.useFlats = explicitFlats;
+      fretboard.render();
+    }
+
+    if (titleParam) {
+      inputTitle.value = titleParam;
+      fretboard.title = titleParam;
+    }
+
+    updateStatusBar();
+    updateChordVerifier(false);
+
+    if (hasAnyContentParam) {
+      const label = inputTitle.value || '공유된 지판';
+      showToast(`🔗 링크에서 <b>${escapeHtml(label)}</b> 설정을 바로 불러왔습니다!`, 'success');
+    }
+    return true;
+  }
+
+  function buildShareableUrl() {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    const params = url.searchParams;
+    const state = fretboard.serializeState();
+
+    if (state.tuningKey && state.tuningKey !== 'standard') {
+      params.set('tuning', state.tuningKey);
+    }
+
+    const usingSearchedChord = !voicingBar.hidden && searchState.parsedChord && searchState.voicings.length > 0;
+    if (usingSearchedChord) {
+      params.set('chord', searchState.parsedChord.displayName);
+      if (searchState.currentIndex > 0) {
+        params.set('voicing', String(searchState.currentIndex + 1));
+      }
+    } else if (state.markers.length > 0) {
+      const byStr = [[], [], [], [], [], []];
+      for (const m of state.markers) {
+        if (m.stringIndex >= 0 && m.stringIndex <= 5) byStr[m.stringIndex].push(m);
+      }
+      const isMulti = state.inputMode === 'scale' || byStr.some(arr => arr.length > 1);
+
+      if (isMulti) {
+        const noteTokens = state.markers
+          .slice()
+          .sort((a, b) => b.stringIndex - a.stringIndex || a.fret - b.fret)
+          .map(m => `${m.stringIndex + 1}:${m.fret}${m.type === 'root' ? ':r' : ''}`);
+        params.set('notes', noteTokens.join(','));
+      } else {
+        const fretTokens = [];
+        for (let s = 5; s >= 0; s--) {
+          if (byStr[s].length === 0) fretTokens.push('x');
+          else fretTokens.push(String(byStr[s][0].fret));
+        }
+        params.set('frets', fretTokens.join(','));
+        const rootMarker = state.markers.find(m => m.type === 'root');
+        if (rootMarker) {
+          const rInfo = fretboard.getNoteInfo(rootMarker.stringIndex, rootMarker.fret);
+          if (rInfo?.noteName) params.set('root', rInfo.noteName);
+        }
+      }
+
+      if (state.title) params.set('title', state.title);
+    }
+
+    if (state.startFret !== 0 || state.endFret !== 15) {
+      params.set('start', String(state.startFret));
+      params.set('end', String(state.endFret));
+    }
+
+    if (state.displayMode && state.displayMode !== 'notes') {
+      params.set('display', state.displayMode);
+    }
+
+    if (pianoState.showScaleGuide && ChordEngine) {
+      const scInfo = ChordEngine.getScaleInfo(pianoState.rootPc, pianoState.scaleId);
+      params.set('scale', pianoState.scaleId);
+      if (!params.has('root')) params.set('root', scInfo.rootName);
+      params.set('guide', '1');
+    }
+
+    return url.toString();
+  }
+
+  if (btnCopyShareLink) {
+    btnCopyShareLink.addEventListener('click', async () => {
+      const shareUrl = buildShareableUrl();
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('🔗 <b>현재 지판 공유 링크를 복사했습니다!</b><br>Gemini나 카톡·노션에 붙여넣으면 똑같은 지판이 바로 열립니다.', 'success');
+      } catch {
+        window.prompt('아래 링크를 복사해 공유하세요:', shareUrl);
+      }
+    });
+  }
+
   // 저장된 코드 폼 초기 로드 & Firebase 클라우드 동기화 시작
   savedForms = loadSavedFormsFromStorage();
   renderSavedForms();
@@ -1486,8 +1956,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // 피아노 키/스케일 뷰어 초기화
   initPianoScaleControls();
 
-  // 최초 로드 시 C 메이저 코드 프리셋으로 보기 좋게 시작
-  fretboard.loadPreset('c_major_chord');
-  updateStatusBar();
-  updateChordVerifier(false);
+  // URL 딥링크 파라미터가 있으면 자동 적용, 없으면 C 메이저 코드 프리셋으로 시작
+  const loadedFromUrl = applyUrlParamsOnLoad();
+  if (!loadedFromUrl) {
+    fretboard.loadPreset('c_major_chord');
+    updateStatusBar();
+    updateChordVerifier(false);
+  }
 });
