@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>기타 지판 다이어그램 스튜디오 | Guitar Fretboard Studio</title>
   <meta name="description" content="클릭으로 기타 음을 확인하고 루트음을 지정하며, 이미지로 다운로드하거나 클립보드로 복사할 수 있는 스마트 기타 지판 연습 도구">
-  <link rel="stylesheet" href="style.css?v=20261203-12">
+  <link rel="stylesheet" href="style.css?v=20261227-2">
 </head>
 <body>
   <!-- 상단 네비게이션 헤더 -->
@@ -205,6 +205,69 @@
       </div>
     </section>
 
+    <!-- 기능 5: 내장 AI 기타 코치 (질문하면 지판에 바로 점 찍기) -->
+    <section class="ai-coach-card" id="aiCoachCard" aria-label="AI 기타 코치">
+      <div class="section-header">
+        <div class="section-title-group">
+          <h2 class="section-title">✨ AI 기타 코치 (Gemini)</h2>
+          <span id="aiCoachStatusPill" class="status-pill status-ai">지판 직접 제어</span>
+        </div>
+        <div class="ai-coach-header-actions">
+          <button type="button" id="btnAiPasscodeToggle" class="btn btn-sm" title="개인 암호(APP_PASSCODE) 설정">
+            <span>🔑</span> 암호 설정
+          </button>
+          <button type="button" id="btnAiClearHistory" class="btn btn-sm" title="AI 코치 대화 내역 비우기" hidden>
+            <span>🧹</span> 초기화
+          </button>
+        </div>
+      </div>
+
+      <!-- 최초 1회 개인 암호 입력 바 -->
+      <form id="aiPasscodeRow" class="ai-passcode-row" autocomplete="off" hidden>
+        <label for="inputAiPasscode" class="sr-only">개인 암호</label>
+        <input
+          type="password"
+          id="inputAiPasscode"
+          placeholder="노션 클리퍼 개인 암호(APP_PASSCODE) 입력 (1회만 저장)"
+          required
+        >
+        <button type="submit" class="btn btn-sm btn-primary">암호 저장</button>
+      </form>
+
+      <form id="aiCoachForm" class="ai-coach-form" autocomplete="off">
+        <label for="inputAiPrompt" class="sr-only">AI 기타 코치에게 질문하기</label>
+        <input
+          type="text"
+          id="inputAiPrompt"
+          placeholder="예: 지금 코드 다음에 어울리는 코드 3개 / 재즈 C키 II-V-I 보이싱 / A 마이너 펜타토닉 1번 박스 릭 찍어줘..."
+          maxlength="1000"
+          required
+        >
+        <button type="submit" id="btnAiAsk" class="btn btn-ai-ask">✨ 지판에 찍기</button>
+      </form>
+
+      <div class="ai-quick-prompts" aria-label="추천 질문">
+        <span class="quick-label">빠른 요청:</span>
+        <button type="button" class="ai-prompt-chip" data-prompt="재즈 C키 II-V-I (Dm9 - G13 - Cmaj9) 실전 보이싱 3개 지판에 찍어줘">🎷 재즈 II-V-I</button>
+        <button type="button" class="ai-prompt-chip" data-prompt="지금 지판에 찍힌 코드 다음에 자연스럽게 이어지는 코드 3개 추천해서 지판에 찍어줘">🔄 다음 어울리는 코드</button>
+        <button type="button" class="ai-prompt-chip" data-prompt="A 마이너 펜타토닉 1번 박스(5~8프렛) 핵심 블루스 릭 지판에 찍어줘">🎸 A 블루스 릭</button>
+        <button type="button" class="ai-prompt-chip" data-prompt="네오소울 느낌의 Em9 - A13 - Dmaj9 보이싱 3개 만들어줘">🎹 네오소울 진행</button>
+      </div>
+
+      <p id="aiCoachError" class="ai-coach-error" hidden></p>
+
+      <div id="aiCoachResult" class="ai-coach-result" hidden>
+        <div class="ai-reply-header">
+          <div id="aiCoachReplyText" class="ai-reply-text"></div>
+          <button type="button" id="btnAiPlayProgression" class="btn btn-sm btn-ai-play" hidden>
+            <span>▶</span> 순서대로 들어보기
+          </button>
+        </div>
+        <div id="aiCoachPresets" class="ai-presets-grid"></div>
+        <div id="aiCoachTip" class="ai-practice-tip" hidden></div>
+      </div>
+    </section>
+
     <!-- 기능 3: 실시간 코드 검증 패널 -->
     <section class="verifier-card" id="chordVerifierCard" aria-label="코드 검증기">
       <div class="section-header">
@@ -358,6 +421,6 @@
   <script src="audio.js?v=20261203-12"></script>
   <script src="fretboard.js?v=20261203-12"></script>
   <script src="chords.js?v=20261203-12"></script>
-  <script src="app.js?v=20261227-1"></script>
+  <script src="app.js?v=20261227-2"></script>
 </body>
 </html>

@@ -47,6 +47,23 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnNextVoicing = document.getElementById('btnNextVoicing');
   const btnSaveSearchedVoicing = document.getElementById('btnSaveSearchedVoicing');
 
+  // 기능 5: 내장 AI 기타 코치 DOM 요소
+  const aiCoachStatusPill = document.getElementById('aiCoachStatusPill');
+  const btnAiPasscodeToggle = document.getElementById('btnAiPasscodeToggle');
+  const btnAiClearHistory = document.getElementById('btnAiClearHistory');
+  const aiPasscodeRow = document.getElementById('aiPasscodeRow');
+  const inputAiPasscode = document.getElementById('inputAiPasscode');
+  const aiCoachForm = document.getElementById('aiCoachForm');
+  const inputAiPrompt = document.getElementById('inputAiPrompt');
+  const btnAiAsk = document.getElementById('btnAiAsk');
+  const aiPromptChips = document.querySelectorAll('.ai-prompt-chip');
+  const aiCoachError = document.getElementById('aiCoachError');
+  const aiCoachResult = document.getElementById('aiCoachResult');
+  const aiCoachReplyText = document.getElementById('aiCoachReplyText');
+  const btnAiPlayProgression = document.getElementById('btnAiPlayProgression');
+  const aiCoachPresets = document.getElementById('aiCoachPresets');
+  const aiCoachTip = document.getElementById('aiCoachTip');
+
   // 기능 3: 코드 검증 DOM 요소
   const verifierStatusBadge = document.getElementById('verifierStatusBadge');
   const btnRunVerify = document.getElementById('btnRunVerify');
@@ -1945,6 +1962,433 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch {
         window.prompt('아래 링크를 복사해 공유하세요:', shareUrl);
       }
+    });
+  }
+
+  // =========================================================================
+  // 기능 6: 내장 ✨ AI 기타 코치 (Cloudflare Worker Gemini 프록시 + 지판 자동 제어)
+  // =========================================================================
+  const AI_COACH_API_URL = 'https://yt-notion-pwa.ifyshine.workers.dev/api/guitar/coach';
+  const AI_COACH_PASSCODE_KEY = 'guitar_ai_coach_passcode_v1';
+
+  let aiCoachHistory = [];
+  let aiCoachCurrentPresets = [];
+  let aiCoachActivePresetIdx = -1;
+  let aiProgressionTimers = [];
+  let aiCoachBusy = false;
+
+  function getAiPasscode() {
+    try {
+      return localStorage.getItem(AI_COACH_PASSCODE_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function saveAiPasscode(val) {
+    try {
+      localStorage.setItem(AI_COACH_PASSCODE_KEY, val);
+    } catch {}
+  }
+
+  function stopAiProgressionPlayback() {
+    aiProgressionTimers.forEach(t => clearTimeout(t));
+    aiProgressionTimers = [];
+    if (btnAiPlayProgression) {
+      btnAiPlayProgression.classList.remove('is-playing');
+      btnAiPlayProgression.innerHTML = '<span>▶</span> 순서대로 들어보기';
+    }
+  }
+
+  function applyAiCoachPreset(preset, { playAudio = true } = {}) {
+    if (!preset) return;
+
+    // 1) 프렛 범위 및 표시 모드
+    if (
+      Number.isFinite(preset.startFret) &&
+      Number.isFinite(preset.endFret) &&
+      preset.endFret > preset.startFret
+    ) {
+      fretboard.setFretRange(preset.startFret, preset.endFret);
+      syncFretRangeUI(preset.startFret, preset.endFret);
+    }
+
+    if (preset.display === 'intervals' || preset.display === 'notes') {
+      setDisplayMode(preset.display);
+    }
+
+    const parsedRoot = parsePitchClassParam(preset.root);
+    let applied = false;
+
+    // 2) 모드별 지판 그리기
+    if (preset.mode === 'chord' && preset.chord && ChordEngine) {
+      const parsed = ChordEngine.parseChordQuery(normalizeSharpToken(preset.chord));
+      if (parsed) {
+        const voicings = ChordEngine.findVoicings(parsed, fretboard.tuning, 8);
+        if (voicings.length > 0) {
+          searchState = { parsedChord: parsed, voicings, currentIndex: 0 };
+          inputChordSearch.value = parsed.displayName;
+          hideSuggestions();
+          const idx = Math.max(0, Math.min(voicings.length - 1, (preset.voicing || 1) - 1));
+          applySearchVoicing(idx, playAudio);
+          applied = true;
+        }
+      }
+    } else if (preset.mode === 'frets' && Array.isArray(preset.frets) && preset.frets.length === 6) {
+      const markers = [];
+      const mutedStrings = [];
+      for (let i = 0; i < 6; i++) {
+        const stringIndex = 5 - i;
+        const tok = String(preset.frets[i] ?? 'x').trim().toLowerCase();
+        if (tok === 'x' || tok === '-1' || tok === 'm' || tok === '') {
+          mutedStrings.push(stringIndex);
+          continue;
+        }
+        const fNum = parseInt(tok, 10);
+        if (Number.isFinite(fNum) && fNum >= 0 && fNum <= 24) {
+          markers.push({ stringIndex, fret: fNum, type: 'normal', customText: '', color: null });
+        }
+      }
+      if (markers.length > 0) {
+        voicingBar.hidden = true;
+        setInputMode('chord');
+        ensureFretsVisible(markers);
+        fretboard.setMarkers(markers, {
+          useFlats: Boolean(parsedRoot?.preferFlats),
+          selectRoot: false,
+          mutedStrings
+        });
+        if (parsedRoot) {
+          fretboard.setRootByPitchClass(parsedRoot.pc);
+        } else if (ChordEngine) {
+          const v = ChordEngine.verifyChord(Array.from(fretboard.markers.values()));
+          if (v?.primary) fretboard.setRootByPitchClass(v.primary.rootPc);
+        }
+        if (playAudio) fretboard.strumAll();
+        applied = true;
+      }
+    } else if (preset.mode === 'notes' && Array.isArray(preset.notes) && preset.notes.length > 0) {
+      const markers = preset.notes
+        .filter(n => n.string >= 1 && n.string <= 6 && n.fret >= 0 && n.fret <= 24)
+        .map(n => ({
+          stringIndex: n.string - 1,
+          fret: n.fret,
+          type: n.root ? 'root' : 'normal',
+          customText: '',
+          color: null
+        }));
+      if (markers.length > 0) {
+        voicingBar.hidden = true;
+        setInputMode('scale');
+        ensureFretsVisible(markers);
+        fretboard.setMarkers(markers, {
+          useFlats: Boolean(parsedRoot?.preferFlats),
+          selectRoot: true
+        });
+        if (parsedRoot && !markers.some(m => m.type === 'root')) {
+          fretboard.setRootByPitchClass(parsedRoot.pc);
+        }
+        if (playAudio) fretboard.strumAll();
+        applied = true;
+      }
+    } else if (preset.mode === 'scale' && preset.scale && ChordEngine) {
+      const normSc = normalizeScaleIdParam(preset.scale);
+      if (normSc) {
+        const rootPc = parsedRoot ? parsedRoot.pc : pianoState.rootPc;
+        pianoState.rootPc = rootPc;
+        pianoState.scaleId = normSc;
+        if (selectPianoScale) selectPianoScale.value = normSc;
+        plotScaleOnFretboard(rootPc, normSc, { showToastFeedback: false });
+        pianoState.showScaleGuide = true;
+        syncScaleGuideOverlay();
+        applied = true;
+      }
+    }
+
+    // 3) 코드/운지 위 배경 스케일 가이드 동시 표시
+    if (applied && preset.mode !== 'scale') {
+      const guideSc = normalizeScaleIdParam(preset.scale);
+      if (guideSc && preset.guide && ChordEngine) {
+        const guideRoot = parsePitchClassParam(preset.scaleRoot || preset.root);
+        if (guideRoot) pianoState.rootPc = guideRoot.pc;
+        pianoState.scaleId = guideSc;
+        if (selectPianoScale) selectPianoScale.value = guideSc;
+        pianoState.showScaleGuide = true;
+        renderPianoKeyboard();
+        syncScaleGuideOverlay();
+      }
+    }
+
+    if (preset.title) {
+      inputTitle.value = preset.title;
+      fretboard.title = preset.title;
+    }
+
+    updateStatusBar();
+    updateChordVerifier(false);
+  }
+
+  function renderAiCoachPresets(presets) {
+    if (!aiCoachPresets) return;
+    aiCoachPresets.innerHTML = '';
+
+    const modeTagMap = {
+      chord: '코드',
+      frets: '커스텀 운지',
+      scale: '스케일',
+      notes: '릭 · 패턴'
+    };
+
+    presets.forEach((preset, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `ai-preset-btn${idx === aiCoachActivePresetIdx ? ' is-active' : ''}`;
+
+      const top = document.createElement('div');
+      top.className = 'ai-preset-top';
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'ai-preset-label';
+      labelEl.textContent = preset.label || preset.title;
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'ai-preset-tag';
+      tagEl.textContent = modeTagMap[preset.mode] || '지판';
+
+      top.appendChild(labelEl);
+      top.appendChild(tagEl);
+      btn.appendChild(top);
+
+      if (preset.mode === 'frets' && Array.isArray(preset.frets)) {
+        const tabEl = document.createElement('code');
+        tabEl.className = 'ai-preset-tab';
+        tabEl.textContent = `TAB: ${preset.frets.join(' ')}`;
+        btn.appendChild(tabEl);
+      } else if (preset.mode === 'chord' && preset.chord) {
+        const tabEl = document.createElement('code');
+        tabEl.className = 'ai-preset-tab';
+        tabEl.textContent = `${preset.chord}${preset.voicing > 1 ? ` (폼 #${preset.voicing})` : ''}`;
+        btn.appendChild(tabEl);
+      } else if (preset.mode === 'scale' && preset.scale) {
+        const tabEl = document.createElement('code');
+        tabEl.className = 'ai-preset-tab';
+        tabEl.textContent = `${preset.root || ''} ${preset.scale}`;
+        btn.appendChild(tabEl);
+      }
+
+      if (preset.description) {
+        const descEl = document.createElement('div');
+        descEl.className = 'ai-preset-desc';
+        descEl.textContent = preset.description;
+        btn.appendChild(descEl);
+      }
+
+      btn.addEventListener('click', () => {
+        stopAiProgressionPlayback();
+        aiCoachActivePresetIdx = idx;
+        applyAiCoachPreset(preset, { playAudio: true });
+        aiCoachPresets.querySelectorAll('.ai-preset-btn').forEach((el, i) => {
+          el.classList.toggle('is-active', i === idx);
+        });
+        showToast(`✨ <b>${escapeHtml(preset.label || preset.title)}</b> 지판에 적용했습니다!`, 'success');
+      });
+
+      aiCoachPresets.appendChild(btn);
+    });
+
+    if (btnAiPlayProgression) {
+      btnAiPlayProgression.hidden = presets.length < 2;
+    }
+  }
+
+  function buildCurrentFretboardContext() {
+    const state = fretboard.serializeState();
+    const markers = Array.from(fretboard.markers.values());
+    const activeNotes = Array.from(new Set(markers.map(m => m.noteName)));
+    const currentTab = ChordEngine ? ChordEngine.getTabFromMarkers(state.markers) : '';
+    const scaleInfo = ChordEngine ? ChordEngine.getScaleInfo(pianoState.rootPc, pianoState.scaleId) : null;
+
+    return {
+      tuningKey: state.tuningKey,
+      tuningName: TUNING_PRESETS[state.tuningKey]?.name || '스탠다드 (E A D G B E)',
+      startFret: state.startFret,
+      endFret: state.endFret,
+      currentTitle: inputTitle.value || state.title || '',
+      currentTab,
+      activeNotes,
+      detectedChord: currentVerification?.primary?.symbol || '',
+      scaleGuide: scaleInfo ? `${scaleInfo.title} (${pianoState.showScaleGuide ? 'ON' : 'OFF'})` : ''
+    };
+  }
+
+  async function askAiGuitarCoach(rawPrompt) {
+    const prompt = String(rawPrompt || '').trim();
+    if (!prompt || aiCoachBusy) return;
+
+    const passcode = getAiPasscode();
+    if (!passcode) {
+      if (aiPasscodeRow) aiPasscodeRow.hidden = false;
+      if (aiCoachError) {
+        aiCoachError.textContent = '먼저 노션 클리퍼에서 사용하는 개인 암호(APP_PASSCODE)를 입력해 저장해 주세요. (이 기기에 1회만 저장됩니다)';
+        aiCoachError.hidden = false;
+      }
+      if (inputAiPasscode) inputAiPasscode.focus();
+      return;
+    }
+
+    stopAiProgressionPlayback();
+    aiCoachBusy = true;
+    if (aiCoachError) aiCoachError.hidden = true;
+    if (btnAiAsk) {
+      btnAiAsk.disabled = true;
+      btnAiAsk.textContent = '⏳ 분석 중...';
+    }
+    if (aiCoachStatusPill) aiCoachStatusPill.textContent = 'Gemini 생각 중...';
+
+    try {
+      const res = await fetch(AI_COACH_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-App-Passcode': passcode
+        },
+        body: JSON.stringify({
+          prompt,
+          context: buildCurrentFretboardContext(),
+          history: aiCoachHistory.slice(-6)
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 401) {
+        if (aiPasscodeRow) aiPasscodeRow.hidden = false;
+        if (inputAiPasscode) inputAiPasscode.focus();
+        throw new Error(data.error || '개인 암호가 올바르지 않습니다. 암호를 다시 확인해 주세요.');
+      }
+
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `AI 기타 코치 호출 실패 (HTTP ${res.status})`);
+      }
+
+      aiCoachHistory.push({ role: 'user', text: prompt });
+      aiCoachHistory.push({ role: 'model', text: data.reply || '' });
+      if (aiCoachHistory.length > 10) aiCoachHistory = aiCoachHistory.slice(-10);
+      if (btnAiClearHistory) btnAiClearHistory.hidden = false;
+
+      aiCoachCurrentPresets = Array.isArray(data.presets) ? data.presets : [];
+      aiCoachActivePresetIdx = aiCoachCurrentPresets.length > 0 ? 0 : -1;
+
+      if (aiCoachReplyText) aiCoachReplyText.textContent = data.reply || '';
+      if (aiCoachTip) {
+        if (data.practiceTip) {
+          aiCoachTip.textContent = `💡 연습 팁: ${data.practiceTip}`;
+          aiCoachTip.hidden = false;
+        } else {
+          aiCoachTip.hidden = true;
+        }
+      }
+
+      renderAiCoachPresets(aiCoachCurrentPresets);
+      if (aiCoachResult) aiCoachResult.hidden = false;
+
+      if (aiCoachCurrentPresets.length > 0) {
+        applyAiCoachPreset(aiCoachCurrentPresets[0], { playAudio: true });
+        showToast(`✨ AI 코치가 <b>${escapeHtml(aiCoachCurrentPresets[0].label)}</b>을(를) 지판에 바로 찍었습니다!`, 'success');
+      }
+    } catch (err) {
+      if (aiCoachError) {
+        aiCoachError.textContent = `⚠️ ${err?.message || 'AI 코치 서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.'}`;
+        aiCoachError.hidden = false;
+      }
+    } finally {
+      aiCoachBusy = false;
+      if (btnAiAsk) {
+        btnAiAsk.disabled = false;
+        btnAiAsk.textContent = '✨ 지판에 찍기';
+      }
+      if (aiCoachStatusPill) aiCoachStatusPill.textContent = '지판 직접 제어';
+    }
+  }
+
+  if (btnAiPasscodeToggle && aiPasscodeRow) {
+    btnAiPasscodeToggle.addEventListener('click', () => {
+      aiPasscodeRow.hidden = !aiPasscodeRow.hidden;
+      if (!aiPasscodeRow.hidden && inputAiPasscode) {
+        inputAiPasscode.value = getAiPasscode();
+        inputAiPasscode.focus();
+      }
+    });
+  }
+
+  if (aiPasscodeRow && inputAiPasscode) {
+    aiPasscodeRow.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = inputAiPasscode.value.trim();
+      if (!val) return;
+      saveAiPasscode(val);
+      aiPasscodeRow.hidden = true;
+      if (aiCoachError) aiCoachError.hidden = true;
+      showToast('🔑 개인 암호를 저장했습니다! 이제 AI 기타 코치를 바로 사용할 수 있어요.', 'success');
+    });
+  }
+
+  if (aiCoachForm && inputAiPrompt) {
+    aiCoachForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      askAiGuitarCoach(inputAiPrompt.value);
+    });
+  }
+
+  aiPromptChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const p = chip.dataset.prompt || '';
+      if (!p) return;
+      if (inputAiPrompt) inputAiPrompt.value = p;
+      askAiGuitarCoach(p);
+    });
+  });
+
+  if (btnAiClearHistory) {
+    btnAiClearHistory.addEventListener('click', () => {
+      stopAiProgressionPlayback();
+      aiCoachHistory = [];
+      aiCoachCurrentPresets = [];
+      aiCoachActivePresetIdx = -1;
+      if (aiCoachResult) aiCoachResult.hidden = true;
+      if (aiCoachError) aiCoachError.hidden = true;
+      btnAiClearHistory.hidden = true;
+      showToast('🧹 AI 코치 대화 내역을 초기화했습니다.');
+    });
+  }
+
+  if (btnAiPlayProgression) {
+    btnAiPlayProgression.addEventListener('click', () => {
+      if (aiProgressionTimers.length > 0) {
+        stopAiProgressionPlayback();
+        return;
+      }
+      if (aiCoachCurrentPresets.length < 2) return;
+
+      btnAiPlayProgression.classList.add('is-playing');
+      btnAiPlayProgression.innerHTML = '<span>⏹</span> 재생 중지';
+
+      aiCoachCurrentPresets.forEach((preset, idx) => {
+        const timer = setTimeout(() => {
+          aiCoachActivePresetIdx = idx;
+          applyAiCoachPreset(preset, { playAudio: true });
+          if (aiCoachPresets) {
+            aiCoachPresets.querySelectorAll('.ai-preset-btn').forEach((el, i) => {
+              el.classList.toggle('is-active', i === idx);
+            });
+          }
+          if (idx === aiCoachCurrentPresets.length - 1) {
+            const endTimer = setTimeout(() => stopAiProgressionPlayback(), 1500);
+            aiProgressionTimers.push(endTimer);
+          }
+        }, idx * 1450);
+        aiProgressionTimers.push(timer);
+      });
     });
   }
 
