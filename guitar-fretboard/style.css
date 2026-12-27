@@ -2145,8 +2145,18 @@ body.card-mode .fretboard-card {
   background: rgba(148, 163, 184, 0.2);
 }
 
-.mixer-preview-btn {
+.btn-mixer-strum {
   flex-shrink: 0;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(99, 102, 241, 0.28));
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  font-weight: 700;
+}
+
+.btn-mixer-strum:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.36), rgba(99, 102, 241, 0.4));
+  border-color: rgba(125, 211, 252, 0.8);
+  color: #ffffff;
 }
 
 @media (max-width: 720px) {

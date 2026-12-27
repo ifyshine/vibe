@@ -1506,10 +1506,12 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnPreviewStrum) {
     btnPreviewStrum.addEventListener('click', () => {
       if (fretboard.markers.size === 0) {
-        showToast('⚠️ 지판에 음을 먼저 찍어 주세요.');
+        showToast('⚠️ 지판을 클릭하여 연주할 음을 먼저 찍어주세요.');
         return;
       }
       fretboard.strumAll();
+      btnPreviewStrum.classList.add('btn-active');
+      setTimeout(() => btnPreviewStrum.classList.remove('btn-active'), 400);
     });
   }
 
