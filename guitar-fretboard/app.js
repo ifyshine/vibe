@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const selectEndFret = document.getElementById('selectEndFret');
   const btnClearAll = document.getElementById('btnClearAll');
   const btnStrum = document.getElementById('btnStrum');
+  const selectGuitarTone = document.getElementById('selectGuitarTone');
   const btnMuteToggle = document.getElementById('btnMuteToggle');
   const btnQuickSaveForm = document.getElementById('btnQuickSaveForm');
   const btnCopyShareLink = document.getElementById('btnCopyShareLink');
@@ -1432,6 +1433,20 @@ document.addEventListener('DOMContentLoaded', () => {
     btnStrum.classList.add('btn-active');
     setTimeout(() => btnStrum.classList.remove('btn-active'), 400);
   });
+
+  // 기타 톤(픽업/앰프) 선택
+  if (selectGuitarTone && window.guitarAudio) {
+    selectGuitarTone.value = window.guitarAudio.toneKey || 'fenderNeck';
+    selectGuitarTone.addEventListener('change', (e) => {
+      const nextTone = e.target.value;
+      window.guitarAudio.setTone(nextTone);
+      const toneLabel = window.GUITAR_TONE_PRESETS?.[nextTone]?.name || nextTone;
+      showToast(`🎚️ 기타 음색을 <b>${escapeHtml(toneLabel)}</b>(으)로 변경했습니다.`, 'success');
+      if (fretboard.markers.size > 0) {
+        fretboard.strumAll();
+      }
+    });
+  }
 
   // 사운드 토글
   btnMuteToggle.addEventListener('click', () => {

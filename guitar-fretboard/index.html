@@ -31,6 +31,11 @@
       <button id="btnStrum" class="btn" title="선택된 모든 음을 기타 스트럼으로 연주합니다 (단축키: 스페이스바)">
         <span>🎸</span> 전체 스트럼
       </button>
+      <select id="selectGuitarTone" class="select-control" aria-label="기타 음색 선택" title="기타 픽업/앰프 음색 선택">
+        <option value="fenderNeck">🎸 팬더 프론트</option>
+        <option value="jazzWarm">🎷 재즈 웜</option>
+        <option value="acoustic">🪵 어쿠스틱</option>
+      </select>
       <button id="btnMuteToggle" class="btn" title="사운드 켜기/끄기">
         <span id="soundIcon">🔊</span> 사운드 ON
       </button>
@@ -418,9 +423,9 @@
   <!-- 스크립트 연결 -->
   <script src="../firebase-config.js?v=20261203-12"></script>
   <script src="../firebase-sync.js?v=20261203-12"></script>
-  <script src="audio.js?v=20261203-12"></script>
+  <script src="audio.js?v=20261227-3"></script>
   <script src="fretboard.js?v=20261203-12"></script>
   <script src="chords.js?v=20261203-12"></script>
-  <script src="app.js?v=20261227-2"></script>
+  <script src="app.js?v=20261227-3"></script>
 </body>
 </html>
