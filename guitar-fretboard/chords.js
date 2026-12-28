@@ -146,7 +146,7 @@
     {
       id: '9', symbol: '9', krName: '도미넌트 9th',
       intervals: [0, 4, 7, 10, 2], optional: [7], priority: 18,
-      aliases: ['9', 'dom9'],
+      aliases: ['9', 'dom9', '7(9)'],
       labels: { 0: 'R', 2: '9', 4: '3', 7: '5', 10: 'b7' }
     },
     {
@@ -200,13 +200,13 @@
     {
       id: '7b9', symbol: '7b9', krName: '도미넌트 7th b9',
       intervals: [0, 4, 7, 10, 1], optional: [7], priority: 27,
-      aliases: ['7b9', '7-9'],
+      aliases: ['7b9', '7-9', '7(b9)'],
       labels: { 0: 'R', 1: 'b9', 4: '3', 7: '5', 10: 'b7' }
     },
     {
       id: '7s9', symbol: '7#9', krName: '도미넌트 7th #9 (지미 헨드릭스 코드)',
       intervals: [0, 4, 7, 10, 3], optional: [7], priority: 28,
-      aliases: ['7#9', '7+9'],
+      aliases: ['7#9', '7+9', '7(#9)'],
       labels: { 0: 'R', 3: '#9', 4: '3', 7: '5', 10: 'b7' }
     },
     {
@@ -230,7 +230,7 @@
     {
       id: '13', symbol: '13', krName: '도미넌트 13th',
       intervals: [0, 4, 7, 10, 2, 9], optional: [7, 2], priority: 32,
-      aliases: ['13', 'dom13'],
+      aliases: ['13', 'dom13', '7(13)'],
       labels: { 0: 'R', 2: '9', 4: '3', 7: '5', 9: '13', 10: 'b7' }
     },
     {
@@ -248,7 +248,7 @@
     {
       id: '7s11', symbol: '7#11', krName: '도미넌트 7th #11',
       intervals: [0, 4, 7, 10, 6], optional: [7], priority: 35,
-      aliases: ['7#11', '7+11'],
+      aliases: ['7#11', '7+11', '7(#11)'],
       labels: { 0: 'R', 4: '3', 6: '#11', 7: '5', 10: 'b7' }
     },
     {
@@ -256,6 +256,12 @@
       intervals: [0, 4, 7, 11, 6], optional: [7], priority: 36,
       aliases: ['maj7#11', 'M7#11', 'Δ7#11'],
       labels: { 0: 'R', 4: '3', 6: '#11', 7: '5', 11: '7' }
+    },
+    {
+      id: '7b13', symbol: '7b13', krName: '도미넌트 7th b13',
+      intervals: [0, 4, 7, 10, 8], optional: [7], priority: 37,
+      aliases: ['7b13', '7-13', '7(b13)'],
+      labels: { 0: 'R', 4: '3', 7: '5', 8: 'b13', 10: 'b7' }
     }
   ];
 
