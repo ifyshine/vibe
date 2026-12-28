@@ -16,13 +16,22 @@ git_vibe/
 ├── menu-picker/          # 🍱 오늘 뭐 먹지? 랜덤 메뉴 추천기 앱
 │   ├── index.html
 │   └── README.md
-└── guitar-fretboard/     # 🎸 기타 지판 다이어그램 스튜디오
+├── guitar-fretboard/     # 🎸 기타 지판 다이어그램 스튜디오
+│   ├── index.html
+│   ├── style.css
+│   ├── audio.js
+│   ├── fretboard.js
+│   ├── chords.js
+│   └── app.js
+└── guitar-practice/      # 🎧 기타 연습 스튜디오
     ├── index.html
     ├── style.css
-    ├── audio.js
-    ├── fretboard.js
-    ├── chords.js
-    └── app.js
+    ├── app.js
+    ├── audio-backing.js
+    ├── drive-sync.js
+    ├── metronome.js
+    ├── storage.js
+    └── youtube-player.js
 ```
 
 ---
@@ -54,6 +63,14 @@ git_vibe/
   - 사용자 커스텀 코드 폼 저장·불러오기·미리듣기 (`localStorage` + Firebase 실시간 기기 동기화)
   - 클릭으로 음 생성, 루트음 지정, Web Audio API 기타 사운드 & 전체 스트럼 연주
   - 고화질 PNG 이미지 저장 및 클립보드 복사 지원
+
+### 4. 🎧 기타 연습 스튜디오 (Guitar Practice Studio)
+- **위치**: [`guitar-practice/index.html`](guitar-practice/index.html)
+- **주요 기능**:
+  - Guitar Pro·PDF·이미지·텍스트 타브 악보와 유튜브/MP3 배킹 트랙을 한 화면에서 함께 보기
+  - 음정 유지 속도 조절과 A-B 구간 반복으로 어려운 구간 집중 연습
+  - 정밀 메트로놈과 트랙 음소거
+  - Google Drive 동기화로 배킹 트랙(MP3)과 타브(GP/PDF) 파일 관리
 
 ---
 
